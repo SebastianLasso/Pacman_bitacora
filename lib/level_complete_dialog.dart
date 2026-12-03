@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+
+import 'app_settings.dart';
+
+void showLevelCompleteDialog(
+  BuildContext context,
+  int level,
+  int score,
+  VoidCallback onNextLevel, {
+  int quizStreak = 0,
+}) {
+  final name = AppSettings.playerName;
+  final subtitle = name.isNotEmpty
+      ? '¡Gran trabajo, $name! Prepárate para el nivel ${level + 1}.'
+      : '¡Prepárate para el nivel ${level + 1}!';
+
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierLabel: 'Nivel completado',
+    barrierColor: Colors.black.withAlpha(185),
+    transitionDuration: const Duration(milliseconds: 250),
+    pageBuilder: (context, animation, secondaryAnimation) {
+      return SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Material(
+              color: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 370),
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0C152B),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: Colors.yellow.withAlpha(210),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.yellow.withAlpha(55),
+                        blurRadius: 24,
+                      ),
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                      const Center(
+                        child: Icon(
+                          Icons.emoji_events_rounded,
+                          color: Colors.yellow,
+                          size: 48,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '¡Nivel $level completado!',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.yellow,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF132245),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Colors.yellow,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Puntuación: $score',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (quizStreak >= 2) ...[
+                        const SizedBox(height: 8),
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.deepOrangeAccent.withAlpha(40),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.orangeAccent.withAlpha(170),
+                              ),
+                            ),
+                            child: Text(
+                              '🔥 Racha activa: $quizStreak aciertos seguidos',
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 46,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onNextLevel();
+                          },
+                          icon: const Icon(Icons.arrow_forward_rounded),
+                          label: const Text(
+                            'Siguiente nivel',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.yellow,
+                            foregroundColor: const Color(0xFF07101F),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutBack,
+      );
+      return FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}

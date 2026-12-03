@@ -1,0 +1,146 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum ControlMode {
+  pad(
+    label: 'Joystick',
+    orientationLabel: 'Vertical',
+    description: 'Pantalla vertical con pad táctil deslizable y botones',
+  ),
+  swipe(
+    label: 'Deslizar',
+    orientationLabel: 'Horizontal',
+    description: 'Pantalla horizontal completa deslizando en cualquier zona',
+  );
+
+  final String label;
+  final String orientationLabel;
+  final String description;
+
+  const ControlMode({
+    required this.label,
+    required this.orientationLabel,
+    required this.description,
+  });
+}
+
+enum GameDifficulty {
+  relaxed(
+    label: 'Relajado',
+    description: 'Fantasmas más lentos y poder más largo',
+    pacmanMultiplier: 0.92,
+    ghostRatioOffset: -0.08,
+    frightenedBonusMs: 1500,
+  ),
+  classic(
+    label: 'Clásico',
+    description: 'Equilibrio proporcional ideal para móvil',
+    pacmanMultiplier: 1.0,
+    ghostRatioOffset: 0.0,
+    frightenedBonusMs: 0,
+  ),
+  challenge(
+    label: 'Desafío',
+    description: 'Ritmo rápido y retador, siempre justo',
+    pacmanMultiplier: 1.08,
+    ghostRatioOffset: 0.04,
+    frightenedBonusMs: -600,
+  );
+
+  final String label;
+  final String description;
+  final double pacmanMultiplier;
+
+  /// Ajuste sobre la proporción (velocidad fantasma / velocidad Pac-Man).
+  final double ghostRatioOffset;
+  final int frightenedBonusMs;
+
+  const GameDifficulty({
+    required this.label,
+    required this.description,
+    required this.pacmanMultiplier,
+    required this.ghostRatioOffset,
+    required this.frightenedBonusMs,
+  });
+}
+
+/// Preferencias de accesibilidad, dificultad y perfil del jugador.
+class AppSettings {
+  AppSettings._();
+
+  static const _kDifficulty = 'settings_difficulty';
+  static const _kControlMode = 'settings_control_mode';
+  static const _kLargeText = 'settings_large_text';
+  static const _kHighContrast = 'settings_high_contrast';
+  static const _kHaptics = 'settings_haptics';
+  static const _kPlayerName = 'settings_player_name';
+
+  static GameDifficulty difficulty = GameDifficulty.classic;
+  static ControlMode controlMode = ControlMode.pad;
+  static bool largeText = false;
+  static bool highContrast = false;
+  static bool hapticsEnabled = true;
+  static String playerName = '';
+
+  static double get textScale => largeText ? 1.16 : 1.0;
+
+  static Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final diffIdx = prefs.getInt(_kDifficulty);
+      if (diffIdx != null &&
+          diffIdx >= 0 &&
+          diffIdx < GameDifficulty.values.length) {
+        difficulty = GameDifficulty.values[diffIdx];
+      }
+      final modeIdx = prefs.getInt(_kControlMode);
+      if (modeIdx != null &&
+          modeIdx >= 0 &&
+          modeIdx < ControlMode.values.length) {
+        controlMode = ControlMode.values[modeIdx];
+      }
+      largeText = prefs.getBool(_kLargeText) ?? largeText;
+      highContrast = prefs.getBool(_kHighContrast) ?? highContrast;
+      hapticsEnabled = prefs.getBool(_kHaptics) ?? hapticsEnabled;
+      playerName = prefs.getString(_kPlayerName) ?? playerName;
+    } catch (_) {
+      // En tests sin almacenamiento nativo conservamos los valores en memoria.
+    }
+  }
+
+  static Future<void> save({
+    GameDifficulty? newDifficulty,
+    ControlMode? newControlMode,
+    bool? newLargeText,
+    bool? newHighContrast,
+    bool? newHapticsEnabled,
+    String? newPlayerName,
+  }) async {
+    if (newDifficulty != null) difficulty = newDifficulty;
+    if (newControlMode != null) controlMode = newControlMode;
+    if (newLargeText != null) largeText = newLargeText;
+    if (newHighContrast != null) highContrast = newHighContrast;
+    if (newHapticsEnabled != null) hapticsEnabled = newHapticsEnabled;
+    if (newPlayerName != null) playerName = newPlayerName.trim();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kDifficulty, difficulty.index);
+      await prefs.setInt(_kControlMode, controlMode.index);
+      await prefs.setBool(_kLargeText, largeText);
+      await prefs.setBool(_kHighContrast, highContrast);
+      await prefs.setBool(_kHaptics, hapticsEnabled);
+      await prefs.setString(_kPlayerName, playerName);
+    } catch (_) {
+      // Conservamos en memoria si falla el almacenamiento local.
+    }
+  }
+
+  static void resetForTest() {
+    difficulty = GameDifficulty.classic;
+    controlMode = ControlMode.pad;
+    largeText = false;
+    highContrast = false;
+    hapticsEnabled = true;
+    playerName = '';
+  }
+}

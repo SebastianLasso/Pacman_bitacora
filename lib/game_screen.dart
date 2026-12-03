@@ -1,0 +1,2063 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import 'achievement_toast.dart';
+import 'app_settings.dart';
+import 'constants.dart';
+import 'effects.dart';
+import 'game_map.dart';
+import 'game_painter.dart';
+import 'ghost.dart';
+import 'high_score_storage.dart';
+import 'level_complete_dialog.dart';
+import 'levels.dart';
+import 'life_skill_dialog.dart';
+import 'life_skills_bank.dart';
+import 'lose_dialog.dart';
+import 'score_display.dart';
+import 'skills_progress_storage.dart';
+import 'sound_manager.dart';
+
+class GameScreen extends StatefulWidget {
+  final int initialQuizStreak;
+
+  const GameScreen({super.key, this.initialQuizStreak = 0});
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  int level = 1;
+
+  double pacmanX = GameMap.pacmanStart[0];
+  double pacmanY = GameMap.pacmanStart[1];
+  String direction = 'right';
+  String nextDirection = 'right';
+
+  int score = 0;
+  int highScore = HighScoreStorage.cachedHighScore;
+  int lives = kStartingLives;
+  int frightenedMsRemaining = 0;
+  int _frightenedMaxMs = kFrightenedDurationMs;
+  bool superPowerActive = false;
+  int _rainbowMs = 0;
+  int invulnerableMsRemaining = 0;
+  int countdownMsRemaining = 1650; // cuenta regresiva 3-2-1 al iniciar nivel
+  int ghostComboCount = 0; // combo +200 -> +400 -> +800 -> +1600
+  int quizStreak = 0; // racha de respuestas correctas sin equivocarse
+
+  bool get _canActivateSuperPower =>
+      quizStreak >= kSuperPowerComboTarget &&
+      gameRunning &&
+      !userPaused &&
+      !questionActive &&
+      !dying;
+
+  double get _pacmanSpeed =>
+      Levels.pacmanSpeedForLevel(level, difficulty: AppSettings.difficulty);
+
+  int get _frightenedDurationMs =>
+      (Levels.frightenedDurationForLevel(level) +
+              AppSettings.difficulty.frightenedBonusMs)
+          .clamp(2200, 9000);
+
+  int get _eatenGhostCount => ghosts.where((g) => g.eatenThisLevel).length;
+
+  bool gameRunning = true;
+  bool paused = false; // breve pausa tras perder una vida
+  int readyPauseMsRemaining = 0;
+  bool userPaused = false; // pausa manual (botón, barra espaciadora o P)
+  bool questionActive = false; // pausa automática durante retos educativos
+
+  // --- Animación de Pac-Man ---
+  double facingAngle = 0; // hacia dónde mira (suavizado)
+  double mouthOpenness = 0.15; // 0 = cerrada, 1 = abierta
+  double _mouthPhase = 0; // avanza con la distancia recorrida
+  bool dying = false;
+  int dyingMs = 0;
+
+  // --- Efectos visuales ---
+  final List<Particle> particles = [];
+  final List<FloatingText> floatingTexts = [];
+  final List<GhostProjectile> ghostProjectiles = [];
+
+  // --- Fruta dinámica: aparece una a la vez, en una celda al azar ---
+  int? fruitX;
+  int? fruitY;
+  int fruitActiveMsRemaining = 0;
+  int fruitSpawnCountdownMs = kFruitFirstDelayMs;
+  bool _fruitOnEmptyCell = false; // true si se puso sobre una celda ya vacía
+  final Random _rand = Random();
+
+  // Evita que un teletransportador rebote a Pac-Man de un lado a otro.
+  int pacmanTeleportCooldownMs = 0;
+
+  // Acumulador de desplazamiento táctil para swipes continuos sin soltar el dedo.
+  Offset _panAccumulated = Offset.zero;
+
+  late final Ticker _ticker;
+  Duration? _lastTickElapsed;
+  late List<Ghost> ghosts;
+
+  // Renderizado sin jank: solo el Canvas se repinta a 60/120 Hz mediante
+  // `_frameNotifier` dentro de un RepaintBoundary, evitando rebuilds de UI.
+  final GameRenderData _renderData = GameRenderData();
+  final ValueNotifier<int> _frameNotifier = ValueNotifier<int>(0);
+  late final GamePainter _painter;
+
+  // Se reutiliza el mismo FocusNode en cada build: crear uno nuevo por build
+  // roba el foco constantemente y es muy costoso.
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    quizStreak = widget.initialQuizStreak;
+    WidgetsBinding.instance.addObserver(this);
+    _applyOrientation();
+    unawaited(_loadHighScore());
+    GameMap.loadLevel(level, _rand);
+    ghosts = _createGhosts();
+    ghostProjectiles.clear();
+    _painter = GamePainter(data: _renderData, repaint: _frameNotifier);
+    _syncRenderData();
+    _ticker = createTicker(_onTick);
+    startGame();
+  }
+
+  void _syncRenderData() {
+    _renderData
+      ..pacmanX = pacmanX
+      ..pacmanY = pacmanY
+      ..facingAngle = facingAngle
+      ..mouthOpenness = mouthOpenness
+      ..dyingProgress = dying ? dyingMs / kDeathAnimMs : 0.0
+      ..ghosts = ghosts
+      ..ghostProjectiles = ghostProjectiles
+      ..frightenedMsRemaining = frightenedMsRemaining
+      ..invulnerableMsRemaining = invulnerableMsRemaining
+      ..superPowerActive = superPowerActive
+      ..rainbowMs = _rainbowMs
+      ..highContrast = AppSettings.highContrast
+      ..level = level
+      ..fruitMsRemaining = fruitActiveMsRemaining
+      ..particles = particles
+      ..floatingTexts = floatingTexts;
+  }
+
+  void _notifyCanvas() {
+    _syncRenderData();
+    _frameNotifier.value++;
+  }
+
+  void _applyOrientation() {
+    if (AppSettings.controlMode == ControlMode.swipe) {
+      unawaited(
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]),
+      );
+    } else {
+      unawaited(
+        SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+      );
+    }
+  }
+
+  Future<void> _loadHighScore() async {
+    final loaded = await HighScoreStorage.loadHighScore();
+    if (mounted) {
+      setState(() => highScore = loaded);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Pausa automáticamente si el usuario minimiza la app o entra una llamada.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (gameRunning && !userPaused && !questionActive) {
+        setState(() {
+          userPaused = true;
+          _lastTickElapsed = null;
+        });
+      }
+    }
+  }
+
+  List<Ghost> _createGhosts() {
+    final spawns = Levels.ghostStartsForLevel(level);
+    final count = Levels.ghostCountForLevel(level);
+    final difficulty = AppSettings.difficulty;
+    final normalSpeed = Levels.ghostSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+    final frightSpeed = Levels.frightenedSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+
+    return List.generate(count, (i) {
+      final spawn = spawns[i % spawns.length];
+      return Ghost(
+          startX: spawn[0],
+          startY: spawn[1],
+          color: kGhostColors[i % kGhostColors.length],
+          chaser: i == 0,
+        )
+        ..normalSpeed = normalSpeed
+        ..frightenedSpeed = frightSpeed;
+    });
+  }
+
+  void startGame() {
+    _lastTickElapsed = null;
+    if (!_ticker.isActive) {
+      _ticker.start();
+    }
+  }
+
+  void _stopLoop() {
+    if (_ticker.isActive) {
+      _ticker.stop();
+    }
+    _lastTickElapsed = null;
+  }
+
+  @override
+  void dispose() {
+    AchievementToast.dismissCurrent();
+    WidgetsBinding.instance.removeObserver(this);
+    // Al salir de la partida restauramos orientación vertical para el menú.
+    unawaited(
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    );
+    _ticker.dispose();
+    _frameNotifier.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  /// Reinicio completo: vuelve al nivel 1 con puntaje y vidas en cero.
+  void resetGame() {
+    _stopLoop();
+    setState(() {
+      level = 1;
+      GameMap.loadLevel(level, _rand);
+      pacmanX = GameMap.pacmanStart[0];
+      pacmanY = GameMap.pacmanStart[1];
+      direction = 'right';
+      nextDirection = 'right';
+      score = 0;
+      lives = kStartingLives;
+      frightenedMsRemaining = 0;
+      _frightenedMaxMs = _frightenedDurationMs;
+      superPowerActive = false;
+      _rainbowMs = 0;
+      countdownMsRemaining = 1650;
+      ghostComboCount = 0;
+      quizStreak = 0;
+      gameRunning = true;
+      paused = false;
+      readyPauseMsRemaining = 0;
+      ghosts = _createGhosts();
+      ghostProjectiles.clear();
+      _resetFruitState();
+      _resetVisualState();
+      _syncRenderData();
+    });
+    _frameNotifier.value++;
+    startGame();
+    _focusNode.requestFocus();
+  }
+
+  /// Avanza al siguiente nivel conservando puntaje y vidas.
+  void _startNextLevel({String? bonusMessage, Color? bonusColor}) {
+    _stopLoop();
+    setState(() {
+      level += 1;
+      GameMap.loadLevel(level, _rand);
+      pacmanX = GameMap.pacmanStart[0];
+      pacmanY = GameMap.pacmanStart[1];
+      direction = 'right';
+      nextDirection = 'right';
+      frightenedMsRemaining = 0;
+      _frightenedMaxMs = _frightenedDurationMs;
+      superPowerActive = false;
+      _rainbowMs = 0;
+      countdownMsRemaining = 1650;
+      ghostComboCount = 0;
+      gameRunning = true;
+      paused = false;
+      readyPauseMsRemaining = 0;
+      ghosts = _createGhosts();
+      _resetFruitState();
+      _resetVisualState();
+      if (bonusMessage != null) {
+        final color = bonusColor ?? Colors.amberAccent;
+        _spawnBurst(
+          pacmanX,
+          pacmanY,
+          color,
+          count: 16,
+          speed: 2.8,
+          lifeMs: 700,
+          size: 0.07,
+        );
+        _spawnText(
+          pacmanX + 0.5,
+          pacmanY + 0.2,
+          bonusMessage,
+          color,
+          scale: 1.05,
+          lifeMs: 1100,
+        );
+      }
+      _syncRenderData();
+    });
+    _frameNotifier.value++;
+    startGame();
+    _focusNode.requestFocus();
+  }
+
+  /// Al pasar de nivel puede aparecer puramente al azar (en cualquier nivel,
+  /// no solo en los primeros) un reto de Habilidades para la Vida que otorga
+  /// +1 vida (o puntos extra si ya tienes las vidas completas).
+  Future<void> _handleNextLevelTransition() async {
+    final getsLuckyChance = Levels.shouldOfferLevelBonus(_rand);
+    if (!getsLuckyChance) {
+      _startNextLevel();
+      return;
+    }
+
+    final needsLife = lives < kStartingLives;
+    final kind = needsLife
+        ? LifeSkillChallengeKind.extraLife
+        : LifeSkillChallengeKind.bonusPoints;
+
+    final question = LifeSkillsBank.nextQuestion(_rand);
+    setState(() => questionActive = true);
+    final correct = await showLifeSkillDialog(
+      context,
+      question: question,
+      kind: kind,
+      currentStreak: quizStreak,
+    );
+    final unlocked = await SkillsProgressStorage.recordAnswer(
+      question.skill,
+      correct: correct,
+    );
+    if (!mounted) return;
+
+    String? bonusMessage;
+    Color? bonusColor;
+    if (correct) {
+      quizStreak += 1;
+      if (needsLife) {
+        lives += 1;
+        bonusMessage = '+1 ❤️ VIDA';
+        bonusColor = Colors.pinkAccent;
+      } else {
+        score += kBonusQuizPoints;
+        bonusMessage = '+$kBonusQuizPoints ⭐';
+        bonusColor = Colors.amberAccent;
+        if (score > highScore) {
+          highScore = score;
+          unawaited(HighScoreStorage.saveIfHigher(score));
+        }
+      }
+    } else {
+      quizStreak = 0;
+    }
+
+    _startNextLevel(bonusMessage: bonusMessage, bonusColor: bonusColor);
+    if (unlocked != null) {
+      AchievementToast.show(context, unlocked);
+    }
+  }
+
+  void _resetVisualState() {
+    userPaused = false;
+    questionActive = false;
+    invulnerableMsRemaining = 0;
+    dying = false;
+    dyingMs = 0;
+    facingAngle = 0;
+    mouthOpenness = 0.15;
+    _mouthPhase = 0;
+    particles.clear();
+    floatingTexts.clear();
+    ghostProjectiles.clear();
+  }
+
+  // ---------------------------------------------------------------------
+  // Loop principal sincronizado con pantalla (vsync 60/90/120 Hz)
+  // ---------------------------------------------------------------------
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (prev == null) return;
+    if (!gameRunning || userPaused || questionActive) return;
+
+    final rawMs = (elapsed - prev).inMicroseconds / 1000.0;
+    // Acotamos el delta para evitar saltos bruscos si la app vuelve de 2º plano.
+    final clampedMs = rawMs.clamp(1.0, 50.0);
+    final dt = clampedMs / 1000.0;
+    final deltaMs = clampedMs.round();
+
+    final prevScore = score;
+    final prevLives = lives;
+    final prevGhostsEaten = _eatenGhostCount;
+    final prevRunning = gameRunning;
+    final prevQuestion = questionActive;
+
+    _updateEffects(deltaMs);
+
+    // Animación de muerte: todo lo demás queda congelado.
+    if (dying) {
+      _updateDeath(deltaMs);
+      _notifyCanvas();
+      if (gameRunning != prevRunning || lives != prevLives) {
+        setState(() {});
+      }
+      return;
+    }
+
+    // Cuenta regresiva inicial 3, 2, 1 antes de arrancar cada nivel.
+    if (countdownMsRemaining > 0) {
+      final prevDigit = ((countdownMsRemaining - 1) ~/ 550) + 1;
+      countdownMsRemaining = max(0, countdownMsRemaining - deltaMs);
+      if (countdownMsRemaining == 0) {
+        SoundManager.instance.playCountdownGo();
+      } else {
+        final nextDigit = ((countdownMsRemaining - 1) ~/ 550) + 1;
+        if (nextDigit != prevDigit) {
+          SoundManager.instance.playCountdownTick();
+        }
+      }
+      _notifyCanvas();
+      return;
+    }
+
+    // Pausa breve después de perder una vida (los efectos siguen animándose).
+    if (paused) {
+      readyPauseMsRemaining -= deltaMs;
+      if (readyPauseMsRemaining <= 0) {
+        readyPauseMsRemaining = 0;
+        paused = false;
+      }
+      _notifyCanvas();
+      return;
+    }
+
+    if (invulnerableMsRemaining > 0) {
+      invulnerableMsRemaining = max(0, invulnerableMsRemaining - deltaMs);
+    }
+
+    if (frightenedMsRemaining > 0) {
+      frightenedMsRemaining -= deltaMs;
+      if (superPowerActive) {
+        _rainbowMs += deltaMs;
+      }
+      if (frightenedMsRemaining <= 0) {
+        frightenedMsRemaining = 0;
+        superPowerActive = false;
+        _rainbowMs = 0;
+        ghostComboCount = 0;
+        for (final g in ghosts) {
+          g.mode = GhostMode.normal;
+        }
+      }
+    }
+
+    GameMap.updateTrapTimer(
+      deltaMs,
+      pacmanX: pacmanX,
+      pacmanY: pacmanY,
+      occupiedPositions: [
+        for (final g in ghosts)
+          if (g.isAlive) [g.x, g.y],
+      ],
+      random: _rand,
+    );
+    _updateFruit(deltaMs);
+    final moved = _updatePacman(dt, deltaMs);
+    _updateFacingAndMouth(dt, moved);
+
+    if (!gameRunning || questionActive) {
+      // Se completó el nivel o se abrió un reto educativo en esta celda.
+      _notifyCanvas();
+      setState(() {});
+      return;
+    }
+
+    for (final g in ghosts) {
+      g.update(dt, pacmanX, pacmanY);
+      _updateGhostWeapon(g, deltaMs);
+    }
+    _updateGhostProjectiles(dt);
+    _checkGhostCollisions();
+
+    _notifyCanvas();
+
+    // Solo reconstruimos el HUD si cambió puntaje, vidas, fantasmas o estado.
+    if (score != prevScore ||
+        lives != prevLives ||
+        _eatenGhostCount != prevGhostsEaten ||
+        gameRunning != prevRunning ||
+        questionActive != prevQuestion) {
+      setState(() {});
+    }
+  }
+
+  Offset _deltaFor(String dir) {
+    switch (dir) {
+      case 'right':
+        return const Offset(1, 0);
+      case 'left':
+        return const Offset(-1, 0);
+      case 'up':
+        return const Offset(0, -1);
+      case 'down':
+        return const Offset(0, 1);
+      default:
+        return Offset.zero;
+    }
+  }
+
+  double _angleFor(String dir) {
+    switch (dir) {
+      case 'down':
+        return pi / 2;
+      case 'left':
+        return pi;
+      case 'up':
+        return -pi / 2;
+      default:
+        return 0;
+    }
+  }
+
+  bool _isOpen(int gx, int gy, String dir) {
+    final delta = _deltaFor(dir);
+    return !GameMap.isWall(gx + delta.dx.round(), gy + delta.dy.round());
+  }
+
+  /// Mueve a Pac-Man con respuesta fluida:
+  /// - Giro instantáneo de 180° en mitad de un pasillo.
+  /// - Buffer de giro exacto al cruzar el centro de cada celda (sin saltarse
+  ///   cruces aunque varíe el framerate en móvil).
+  /// - Protección ante paredes trampa que se cierren delante.
+  bool _updatePacman(double dt, int deltaMs) {
+    if (pacmanTeleportCooldownMs > 0) {
+      pacmanTeleportCooldownMs = max(0, pacmanTeleportCooldownMs - deltaMs);
+    }
+
+    // Reversa instantánea (180°): se siente mucho más ágil en móvil.
+    if (nextDirection == _oppositeDirection(direction)) {
+      direction = nextDirection;
+    }
+
+    var remaining = _pacmanSpeed * dt;
+    bool moved = false;
+
+    for (int iter = 0; iter < 3 && remaining > 1e-6; iter++) {
+      final gx = pacmanX.round();
+      final gy = pacmanY.round();
+      final atCenter = (pacmanX - gx).abs() < 1e-4 && (pacmanY - gy).abs() < 1e-4;
+
+      if (atCenter) {
+        pacmanX = gx.toDouble();
+        pacmanY = gy.toDouble();
+
+        // Aplica la dirección en buffer si está abierta en este cruce.
+        if (_isOpen(gx, gy, nextDirection)) {
+          direction = nextDirection;
+        }
+
+        _handleCell(gx, gy);
+        if (!gameRunning || questionActive) return moved;
+
+        if (pacmanTeleportCooldownMs <= 0) {
+          final dest = GameMap.otherTeleporterFor(gx, gy);
+          if (dest != null) {
+            _spawnBurst(
+              gx.toDouble(),
+              gy.toDouble(),
+              Colors.cyanAccent,
+              count: 10,
+              speed: 2.4,
+              lifeMs: 400,
+              size: 0.05,
+            );
+            pacmanX = dest[0].toDouble();
+            pacmanY = dest[1].toDouble();
+            pacmanTeleportCooldownMs = 500;
+            SoundManager.instance.playTeleport();
+            _spawnBurst(
+              pacmanX,
+              pacmanY,
+              Colors.cyanAccent,
+              count: 10,
+              speed: 2.4,
+              lifeMs: 400,
+              size: 0.05,
+            );
+            return true;
+          }
+        }
+
+        if (!_isOpen(gx, gy, direction)) {
+          return moved; // pared por delante: Pac-Man se detiene limpio
+        }
+      }
+
+      final delta = _deltaFor(direction);
+      double distToNextCenter;
+      int nextCellX;
+      int nextCellY;
+      if (delta.dx != 0) {
+        final targetX = delta.dx > 0 ? pacmanX.floor() + 1.0 : pacmanX.ceil() - 1.0;
+        distToNextCenter = (targetX - pacmanX).abs();
+        nextCellX = targetX.round();
+        nextCellY = gy;
+      } else {
+        final targetY = delta.dy > 0 ? pacmanY.floor() + 1.0 : pacmanY.ceil() - 1.0;
+        distToNextCenter = (targetY - pacmanY).abs();
+        nextCellX = gx;
+        nextCellY = targetY.round();
+      }
+
+      // Si una pared trampa se cerró justo delante mientras avanzaba, frena.
+      if (GameMap.isWall(nextCellX, nextCellY)) {
+        pacmanX = gx.toDouble();
+        pacmanY = gy.toDouble();
+        return moved;
+      }
+
+      if (distToNextCenter <= remaining) {
+        pacmanX = nextCellX.toDouble();
+        pacmanY = nextCellY.toDouble();
+        remaining -= distToNextCenter;
+        moved = true;
+      } else {
+        pacmanX += delta.dx * remaining;
+        pacmanY += delta.dy * remaining;
+        remaining = 0;
+        moved = true;
+      }
+    }
+
+    return moved;
+  }
+
+  /// Giro suave hacia la dirección actual y boca ligada a la distancia
+  /// recorrida (si Pac-Man se detiene, la boca se relaja).
+  void _updateFacingAndMouth(double dt, bool moved) {
+    final target = _angleFor(direction);
+    var diff = target - facingAngle;
+    while (diff > pi) {
+      diff -= 2 * pi;
+    }
+    while (diff < -pi) {
+      diff += 2 * pi;
+    }
+    facingAngle += diff * (1 - exp(-dt * 22));
+
+    if (moved) {
+      _mouthPhase += _pacmanSpeed * dt;
+      // Un ciclo completo de abrir/cerrar cada ~0.9 celdas recorridas.
+      mouthOpenness = (1 - cos(2 * pi * _mouthPhase / 0.9)) / 2;
+    } else {
+      mouthOpenness += (0.15 - mouthOpenness) * 0.2;
+    }
+  }
+
+  void _handleCell(int gx, int gy) {
+    final cell = GameMap.layout[gy][gx];
+    final ateDot =
+        cell == 2 || (cell == 5 && GameMap.consumeDotUnderTrap(gx, gy));
+    if (ateDot) {
+      if (cell == 2) GameMap.layout[gy][gx] = 0;
+      score += kNormalDotPoints;
+      SoundManager.instance.playChomp();
+      _spawnBurst(
+        gx.toDouble(),
+        gy.toDouble(),
+        kDotColor,
+        count: 4,
+        speed: 1.4,
+        lifeMs: 320,
+        size: 0.045,
+      );
+      _spawnText(
+        gx + 0.5,
+        gy + 0.25,
+        '+$kNormalDotPoints',
+        kDotColor,
+        scale: 0.6,
+        lifeMs: 450,
+      );
+    } else if (cell == 3) {
+      GameMap.layout[gy][gx] = 0;
+      _despawnFruit(eaten: true);
+      questionActive = true;
+      _lastTickElapsed = null;
+      unawaited(_triggerFruitChallenge(gx, gy));
+      return; // se revisa si completó nivel cuando termine el reto
+    }
+    _checkLevelComplete();
+  }
+
+  /// Abre un reto de Habilidades para la Vida al comer una fruta.
+  /// Solo si responde correctamente se activa el modo poder para comer fantasmas.
+  Future<void> _triggerFruitChallenge(int gx, int gy) async {
+    final question = LifeSkillsBank.nextQuestion(_rand);
+    final correct = await showLifeSkillDialog(
+      context,
+      question: question,
+      kind: LifeSkillChallengeKind.fruitPower,
+      currentStreak: quizStreak,
+    );
+    final unlocked = await SkillsProgressStorage.recordAnswer(
+      question.skill,
+      correct: correct,
+    );
+    if (!mounted || !gameRunning) return;
+
+    setState(() {
+      questionActive = false;
+      _lastTickElapsed = null;
+      final fruitColor = kFruitColors[(level - 1) % kFruitColors.length];
+
+      if (correct) {
+        quizStreak += 1;
+        final streakBonus = quizStreak >= 2
+            ? min(100, (quizStreak - 1) * 25)
+            : 0;
+        score += kPowerDotPoints + streakBonus;
+        SoundManager.instance.playPower();
+        _activateFrightenedMode();
+        _spawnBurst(
+          gx.toDouble(),
+          gy.toDouble(),
+          fruitColor,
+          count: 16,
+          speed: 3.0,
+          lifeMs: 650,
+          size: 0.07,
+        );
+        _spawnText(
+          gx + 0.5,
+          gy + 0.25,
+          quizStreak == kSuperPowerComboTarget
+              ? '🌈 ¡SÚPER PODER LISTO!'
+              : (streakBonus > 0
+                    ? '🔥 x$quizStreak +${kPowerDotPoints + streakBonus}'
+                    : '+$kPowerDotPoints ¡PODER!'),
+          quizStreak >= kSuperPowerComboTarget
+              ? Colors.amberAccent
+              : (streakBonus > 0 ? Colors.amberAccent : Colors.cyanAccent),
+          scale: 1.0,
+          lifeMs: 950,
+        );
+      } else {
+        quizStreak = 0;
+        // Breve inmunidad al volver al tablero para evitar golpes injustos.
+        invulnerableMsRemaining = kPostQuestionShieldMs;
+        _spawnBurst(
+          gx.toDouble(),
+          gy.toDouble(),
+          Colors.orangeAccent,
+          count: 6,
+          speed: 1.6,
+          lifeMs: 400,
+          size: 0.05,
+        );
+        _spawnText(
+          gx + 0.5,
+          gy + 0.25,
+          'Sin poder',
+          Colors.orangeAccent,
+          scale: 0.85,
+          lifeMs: 750,
+        );
+      }
+
+      _checkLevelComplete();
+      _syncRenderData();
+    });
+    _frameNotifier.value++;
+    if (unlocked != null) {
+      AchievementToast.show(context, unlocked);
+    }
+    _focusNode.requestFocus();
+  }
+
+  // --- Efectos ------------------------------------------------------------
+
+  void _spawnBurst(
+    double cellX,
+    double cellY,
+    Color color, {
+    int count = 8,
+    double speed = 2.2,
+    int lifeMs = 500,
+    double size = 0.06,
+  }) {
+    particles.addAll(
+      Particle.burst(
+        _rand,
+        cellX: cellX,
+        cellY: cellY,
+        color: color,
+        count: count,
+        speed: speed,
+        lifeMs: lifeMs,
+        size: size,
+      ),
+    );
+  }
+
+  void _spawnText(
+    double x,
+    double y,
+    String text,
+    Color color, {
+    double scale = 1.0,
+    int lifeMs = 700,
+  }) {
+    floatingTexts.add(
+      FloatingText(
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        scale: scale,
+        lifeMs: lifeMs,
+      ),
+    );
+  }
+
+  void _updateEffects(int dtMs) {
+    for (final p in particles) {
+      p.update(dtMs);
+    }
+    particles.removeWhere((p) => p.isDead);
+
+    for (final t in floatingTexts) {
+      t.update(dtMs);
+    }
+    floatingTexts.removeWhere((t) => t.isDead);
+  }
+
+  // --- Fruta dinámica -----------------------------------------------
+
+  void _resetFruitState() {
+    fruitX = null;
+    fruitY = null;
+    fruitActiveMsRemaining = 0;
+    fruitSpawnCountdownMs = kFruitFirstDelayMs;
+  }
+
+  void _updateFruit(int deltaMs) {
+    if (fruitX != null) {
+      fruitActiveMsRemaining -= deltaMs;
+      if (fruitActiveMsRemaining <= 0) {
+        _despawnFruit(eaten: false);
+      }
+    } else {
+      fruitSpawnCountdownMs -= deltaMs;
+      if (fruitSpawnCountdownMs <= 0) {
+        _spawnFruit();
+      }
+    }
+  }
+
+  void _spawnFruit() {
+    // Preferimos poner la fruta sobre un punto normal que todavía no se
+    // haya comido (así no se pierde ningún punto, solo cambia su forma
+    // temporalmente). Si ya no quedan puntos, la ponemos sobre una celda
+    // vacía cualquiera para que siempre haya oportunidad de activar el
+    // modo "frightened" y terminar de atrapar a los fantasmas.
+    final dotCells = <List<int>>[];
+    for (int y = 0; y < kMapHeight; y++) {
+      for (int x = 0; x < kMapWidth; x++) {
+        if (GameMap.layout[y][x] == 2) dotCells.add([x, y]);
+      }
+    }
+
+    List<int> chosen;
+    bool onEmptyCell;
+    if (dotCells.isNotEmpty) {
+      chosen = dotCells[_rand.nextInt(dotCells.length)];
+      onEmptyCell = false;
+    } else {
+      final emptyCells = <List<int>>[];
+      for (int y = 0; y < kMapHeight; y++) {
+        for (int x = 0; x < kMapWidth; x++) {
+          if (GameMap.layout[y][x] == 0) emptyCells.add([x, y]);
+        }
+      }
+      if (emptyCells.isEmpty) {
+        // No hay dónde poner una fruta ahora mismo; se reintenta pronto.
+        fruitSpawnCountdownMs = 500;
+        return;
+      }
+      chosen = emptyCells[_rand.nextInt(emptyCells.length)];
+      onEmptyCell = true;
+    }
+
+    fruitX = chosen[0];
+    fruitY = chosen[1];
+    _fruitOnEmptyCell = onEmptyCell;
+    GameMap.layout[fruitY!][fruitX!] = 3;
+    fruitActiveMsRemaining = Levels.fruitLifetimeForLevel(level);
+  }
+
+  void _despawnFruit({required bool eaten}) {
+    if (fruitX == null) return;
+    if (!eaten) {
+      // Si nadie se la comió, la celda vuelve a lo que era antes: un punto
+      // normal, o quedar vacía si no había ningún punto ahí.
+      GameMap.layout[fruitY!][fruitX!] = _fruitOnEmptyCell ? 0 : 2;
+    }
+    fruitX = null;
+    fruitY = null;
+    fruitActiveMsRemaining = 0;
+    fruitSpawnCountdownMs = kFruitSpawnIntervalMs;
+  }
+
+  void _activateFrightenedMode({bool superPower = false}) {
+    final duration = superPower
+        ? _frightenedDurationMs * 2
+        : _frightenedDurationMs;
+    if (superPower) {
+      superPowerActive = true;
+      _rainbowMs = 0;
+      frightenedMsRemaining = duration;
+      _frightenedMaxMs = duration;
+    } else {
+      if (frightenedMsRemaining < duration) {
+        frightenedMsRemaining = duration;
+      }
+      if (!superPowerActive) {
+        _frightenedMaxMs = duration;
+      }
+    }
+    ghostComboCount = 0;
+    for (final g in ghosts) {
+      if (!g.isAlive) continue;
+      g.mode = GhostMode.frightened;
+      g.direction = _oppositeDirection(g.direction);
+    }
+  }
+
+  /// Bonus especial por lograr 10 aciertos seguidos sin equivocarse:
+  /// activa poder de doble duración, cambia a Pac-Man a modo arcoíris y
+  /// reinicia el contador de combos a cero inmediatamente.
+  void _activateSuperPower() {
+    if (!_canActivateSuperPower) return;
+    setState(() {
+      quizStreak = 0;
+      _activateFrightenedMode(superPower: true);
+      SoundManager.instance.playSuperPower();
+      if (AppSettings.hapticsEnabled) {
+        HapticFeedback.heavyImpact();
+      }
+      for (final c in const [
+        Colors.yellow,
+        Colors.cyanAccent,
+        Colors.pinkAccent,
+      ]) {
+        _spawnBurst(
+          pacmanX,
+          pacmanY,
+          c,
+          count: 10,
+          speed: 3.3,
+          lifeMs: 750,
+          size: 0.075,
+        );
+      }
+      _spawnText(
+        pacmanX + 0.5,
+        pacmanY + 0.15,
+        '🌈 ¡SÚPER PODER x2!',
+        Colors.amberAccent,
+        scale: 1.15,
+        lifeMs: 1100,
+      );
+      _syncRenderData();
+    });
+    _frameNotifier.value++;
+    _focusNode.requestFocus();
+  }
+
+  String _oppositeDirection(String d) {
+    switch (d) {
+      case 'up':
+        return 'down';
+      case 'down':
+        return 'up';
+      case 'left':
+        return 'right';
+      case 'right':
+        return 'left';
+      default:
+        return d;
+    }
+  }
+
+  /// El nivel se completa cuando no quedan puntos/frutas por comer Y,
+  /// además, cada fantasma fue atrapado al menos una vez en este nivel.
+  void _checkLevelComplete() {
+    if (GameMap.countRemainingPellets() > 0) return;
+    if (!ghosts.every((g) => g.eatenThisLevel)) return;
+
+    gameRunning = false;
+    _stopLoop();
+    if (score > highScore) {
+      highScore = score;
+      unawaited(HighScoreStorage.saveIfHigher(score));
+    }
+    SoundManager.instance.playLevelComplete();
+    showLevelCompleteDialog(
+      context,
+      level,
+      score,
+      () => unawaited(_handleNextLevelTransition()),
+      quizStreak: quizStreak,
+    );
+  }
+
+  void _checkGhostCollisions() {
+    for (final g in ghosts) {
+      if (!g.isAlive) continue; // comido y esperando para reaparecer
+      final dx = (g.x - pacmanX).abs();
+      final dy = (g.y - pacmanY).abs();
+      if (dx < 0.5 && dy < 0.5) {
+        if (g.mode == GhostMode.frightened) {
+          final comboMultiplier = 1 << min(ghostComboCount, 3);
+          final points = kGhostEatenPoints * comboMultiplier;
+          ghostComboCount += 1;
+          score += points;
+          SoundManager.instance.playEatGhost();
+          if (AppSettings.hapticsEnabled) {
+            HapticFeedback.mediumImpact();
+          }
+          g.eatenThisLevel = true;
+          _spawnBurst(
+            g.x,
+            g.y,
+            g.color,
+            count: 16,
+            speed: 3.0,
+            lifeMs: 650,
+            size: 0.07,
+          );
+          _spawnText(
+            g.x + 0.5,
+            g.y + 0.2,
+            comboMultiplier > 1 ? '+$points x$comboMultiplier!' : '+$points',
+            comboMultiplier > 1 ? Colors.amberAccent : Colors.cyanAccent,
+            scale: comboMultiplier > 1 ? 1.4 : 1.25,
+            lifeMs: 950,
+          );
+          g.defeat();
+          _checkLevelComplete();
+        } else if (invulnerableMsRemaining <= 0) {
+          _startDeath();
+        }
+        break;
+      }
+    }
+  }
+
+  void _updateGhostWeapon(Ghost ghost, int deltaMs) {
+    if (level < 4 || !ghost.isAlive) return;
+
+    if (ghost.weaponMsRemaining > 0) {
+      ghost.weaponMsRemaining -= deltaMs;
+    }
+    if (ghost.shotCooldownMs > 0) {
+      ghost.shotCooldownMs -= deltaMs;
+    }
+
+    if (fruitX != null &&
+        (ghost.x - fruitX!).abs() < 0.3 &&
+        (ghost.y - fruitY!).abs() < 0.3) {
+      ghost.weaponMsRemaining = kGhostWeaponDurationMs;
+      _despawnFruit(eaten: false);
+      _spawnText(
+        ghost.x + 0.5,
+        ghost.y + 0.2,
+        '¡ARMADO!',
+        Colors.redAccent,
+        scale: 0.8,
+        lifeMs: 700,
+      );
+    }
+
+    if (ghost.weaponMsRemaining <= 0 || ghost.shotCooldownMs > 0) return;
+
+    final dx = pacmanX - ghost.x;
+    final dy = pacmanY - ghost.y;
+    final distance = sqrt(dx * dx + dy * dy);
+    if (distance == 0) return;
+
+    final projectileSpeed = Levels.ghostProjectileSpeedForLevel(
+      level,
+      difficulty: AppSettings.difficulty,
+    );
+    ghostProjectiles.add(
+      GhostProjectile(
+        x: ghost.x + 0.5,
+        y: ghost.y + 0.5,
+        velocityX: dx / distance * projectileSpeed,
+        velocityY: dy / distance * projectileSpeed,
+      ),
+    );
+    SoundManager.instance.playGhostShot();
+    ghost.shotCooldownMs = kGhostShotCooldownMs;
+  }
+
+  void _updateGhostProjectiles(double dt) {
+    for (final projectile in ghostProjectiles) {
+      projectile.update(dt);
+    }
+    ghostProjectiles.removeWhere((projectile) {
+      final x = projectile.x.floor();
+      final y = projectile.y.floor();
+      if (x < 0 ||
+          x >= kMapWidth ||
+          y < 0 ||
+          y >= kMapHeight ||
+          GameMap.isWall(x, y)) {
+        return true;
+      }
+
+      final dx = projectile.x - (pacmanX + 0.5);
+      final dy = projectile.y - (pacmanY + 0.5);
+      if (dx * dx + dy * dy < 0.16) {
+        if (invulnerableMsRemaining <= 0) {
+          _startDeath();
+        }
+        return true;
+      }
+      return false;
+    });
+  }
+
+  // --- Muerte de Pac-Man ----------------------------------------------
+
+  void _startDeath() {
+    if (dying) return;
+    dying = true;
+    dyingMs = 0;
+    lives -= 1; // el corazón se resta de inmediato
+    ghostProjectiles.clear();
+    SoundManager.instance.playDeath();
+  }
+
+  void _updateDeath(int deltaMs) {
+    dyingMs += deltaMs;
+    if (dyingMs >= kDeathAnimMs) {
+      _finishDeath();
+    }
+  }
+
+  void _finishDeath() {
+    if (lives <= 0) {
+      // Game over: Pac-Man queda invisible detrás del diálogo.
+      dyingMs = kDeathAnimMs;
+      particles.clear();
+      floatingTexts.clear();
+      gameRunning = false;
+      _stopLoop();
+      final isNewRecord = score > 0 && score > highScore;
+      if (isNewRecord) {
+        highScore = score;
+        unawaited(HighScoreStorage.saveIfHigher(score));
+      }
+      showLoseDialog(
+        context,
+        score,
+        resetGame,
+        highScore: highScore,
+        isNewRecord: isNewRecord,
+        onMenu: _returnToMenu,
+      );
+      return;
+    }
+
+    // Explosión de partículas en el lugar donde murió.
+    _spawnBurst(
+      pacmanX,
+      pacmanY,
+      kPacmanColor,
+      count: 18,
+      speed: 3.2,
+      lifeMs: 700,
+      size: 0.07,
+    );
+
+    dying = false;
+    dyingMs = 0;
+    paused = true;
+    readyPauseMsRemaining = kReadyPauseMs;
+    pacmanX = GameMap.pacmanStart[0];
+    pacmanY = GameMap.pacmanStart[1];
+    direction = 'right';
+    nextDirection = 'right';
+    facingAngle = 0;
+    mouthOpenness = 0.15;
+    _mouthPhase = 0;
+    frightenedMsRemaining = 0;
+    superPowerActive = false;
+    _rainbowMs = 0;
+    for (final g in ghosts) {
+      g.reset(); // no borra eatenThisLevel: el progreso del nivel se conserva
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Controles
+  // ---------------------------------------------------------------------
+
+  void changeDirection(String newDirection, {bool haptic = false}) {
+    if (nextDirection != newDirection) {
+      nextDirection = newDirection;
+      if (haptic && AppSettings.hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
+      // En modo Joystick actualizamos el resaltado de la flecha activa.
+      if (AppSettings.controlMode == ControlMode.pad && mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  void togglePause() {
+    if (!gameRunning || questionActive) return;
+    setState(() {
+      userPaused = !userPaused;
+      _lastTickElapsed = null;
+    });
+    _focusNode.requestFocus(); // para que las flechas sigan funcionando
+  }
+
+  void _returnToMenu() {
+    if (score > highScore) {
+      highScore = score;
+      unawaited(HighScoreStorage.saveIfHigher(score));
+    }
+    _stopLoop();
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void toggleMute() {
+    setState(() => SoundManager.instance.toggleMuted());
+    _focusNode.requestFocus();
+  }
+
+  String get _levelHint {
+    if (level >= 4) {
+      return '¡Cuidado! Los fantasmas pueden usar la fruta para disparar';
+    }
+    if (level >= 3) {
+      return '¡Usa los portales laterales y vigila las paredes intermitentes!';
+    }
+    if (level == 2) return 'Nuevo laberinto: cambia tu ruta para escapar';
+    return 'Come frutas y responde el reto para activar el poder';
+  }
+
+  Widget _buildGhostProgressChip() {
+    final eatenCount = ghosts.where((g) => g.eatenThisLevel).length;
+    final allCaught = eatenCount == ghosts.length;
+    final accent = allCaught ? Colors.greenAccent : Colors.cyanAccent;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF101B35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withAlpha(140)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Fantasmas',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 7),
+          for (final g in ghosts)
+            Container(
+              width: 11,
+              height: 11,
+              margin: const EdgeInsets.only(right: 4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: g.eatenThisLevel ? g.color : Colors.transparent,
+                border: Border.all(color: g.color, width: 1.7),
+              ),
+              child: g.eatenThisLevel
+                  ? const Icon(Icons.check, size: 7.5, color: Colors.black)
+                  : null,
+            ),
+          const SizedBox(width: 3),
+          Text(
+            '$eatenCount/${ghosts.length}',
+            style: TextStyle(
+              color: accent,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComboOrSuperPower({bool compact = false}) {
+    if (quizStreak >= kSuperPowerComboTarget && gameRunning) {
+      return Semantics(
+        button: true,
+        label: 'Activar Súper Poder de doble duración',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _canActivateSuperPower ? _activateSuperPower : null,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 9 : 11,
+                vertical: compact ? 4 : 5,
+              ),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFFFFD54F),
+                    Color(0xFFFF4081),
+                    Color(0xFF00E5FF),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.amberAccent.withAlpha(140),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: Color(0xFF07101F),
+                    size: 14,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    compact ? 'PODER x2' : 'SÚPER PODER x2',
+                    style: const TextStyle(
+                      color: Color(0xFF07101F),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (quizStreak >= 1) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 7 : 8,
+          vertical: 4,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.deepOrangeAccent.withAlpha(38),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.orangeAccent.withAlpha(160)),
+        ),
+        child: Text(
+          '🔥 $quizStreak/$kSuperPowerComboTarget',
+          style: TextStyle(
+            color: Colors.orangeAccent,
+            fontSize: compact ? 11 : 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildPowerBar() {
+    final maxMs = max(1, _frightenedMaxMs);
+    final progress = (frightenedMsRemaining / maxMs).clamp(0.0, 1.0);
+    final warning = frightenedMsRemaining <= kFrightenedFlashStartMs;
+    final barColor = warning
+        ? Colors.orangeAccent
+        : (superPowerActive
+              ? HSVColor.fromAHSV(
+                  1.0,
+                  (_rainbowMs * 0.30) % 360.0,
+                  0.85,
+                  1.0,
+                ).toColor()
+              : Colors.cyanAccent);
+    final seconds = (frightenedMsRemaining / 1000).toStringAsFixed(1);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withAlpha(190),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: barColor.withAlpha(210), width: 1.4),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            superPowerActive ? Icons.auto_awesome_rounded : Icons.bolt_rounded,
+            color: barColor,
+            size: 14,
+          ),
+          if (superPowerActive) ...[
+            const SizedBox(width: 4),
+            Text(
+              'SÚPER x2',
+              style: TextStyle(
+                color: barColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+          const SizedBox(width: 5),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 6,
+                backgroundColor: Colors.white24,
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${seconds}s',
+            style: TextStyle(
+              color: barColor,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _directionLabel(String dir) {
+    switch (dir) {
+      case 'up':
+        return 'Mover arriba';
+      case 'down':
+        return 'Mover abajo';
+      case 'left':
+        return 'Mover izquierda';
+      case 'right':
+        return 'Mover derecha';
+      default:
+        return dir;
+    }
+  }
+
+  Widget _directionButton(String dir, IconData icon, double size) {
+    final canControl = gameRunning && !userPaused && !questionActive;
+    final active = nextDirection == dir && canControl;
+    return Semantics(
+      button: true,
+      label: _directionLabel(dir),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Material(
+          color: active ? const Color(0xFF1F3E7A) : const Color(0xFF162B56),
+          shape: CircleBorder(
+            side: BorderSide(
+              color: active ? Colors.yellow : const Color(0xFF42A5F5),
+              width: 2,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            // Responde al instante al tocar (sin esperar a levantar el dedo).
+            onTapDown: canControl
+                ? (_) => changeDirection(dir, haptic: true)
+                : null,
+            onTap: canControl ? () => changeDirection(dir) : null,
+            child: Icon(icon, color: Colors.yellow, size: size * 0.72),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onSwipeStart(DragStartDetails _) {
+    _panAccumulated = Offset.zero;
+  }
+
+  void _onSwipeUpdate(DragUpdateDetails details) {
+    if (!gameRunning || userPaused || questionActive) return;
+    _panAccumulated += details.delta;
+    const threshold = 20.0;
+    if (_panAccumulated.distance < threshold) return;
+
+    if (_panAccumulated.dx.abs() > _panAccumulated.dy.abs()) {
+      changeDirection(_panAccumulated.dx > 0 ? 'right' : 'left', haptic: true);
+    } else {
+      changeDirection(_panAccumulated.dy > 0 ? 'down' : 'up', haptic: true);
+    }
+    // Reiniciamos el acumulador para permitir giros encadenados sin soltar.
+    _panAccumulated = Offset.zero;
+  }
+
+  void _onSwipeEnd(DragEndDetails _) {
+    _panAccumulated = Offset.zero;
+  }
+
+  Widget _touchControls(double availableHeight) {
+    final size = (availableHeight * 0.105).clamp(48.0, 64.0);
+    const gap = 4.0;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: _onSwipeStart,
+      onPanUpdate: _onSwipeUpdate,
+      onPanEnd: _onSwipeEnd,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [_directionButton('up', Icons.keyboard_arrow_up, size)],
+          ),
+          const SizedBox(height: gap),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _directionButton('left', Icons.keyboard_arrow_left, size),
+              const SizedBox(width: gap),
+              SizedBox(
+                width: size,
+                height: size,
+                child: const Icon(
+                  Icons.circle,
+                  color: Color(0xFF263238),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: gap),
+              _directionButton('right', Icons.keyboard_arrow_right, size),
+            ],
+          ),
+          const SizedBox(height: gap),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _directionButton('down', Icons.keyboard_arrow_down, size),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLandscapeHud() {
+    final isMuted = SoundManager.instance.muted;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF101B35),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: Colors.cyanAccent.withAlpha(120)),
+            ),
+            child: Text(
+              'N$level',
+              style: const TextStyle(
+                color: Colors.cyanAccent,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF101B35),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: Colors.yellow.withAlpha(120)),
+            ),
+            child: Text(
+              'Score: $score',
+              style: const TextStyle(
+                color: Colors.yellow,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(
+              lives,
+              (_) => const Icon(
+                Icons.favorite,
+                color: Colors.redAccent,
+                size: 16,
+              ),
+            ),
+          ),
+          const Spacer(),
+          _buildGhostProgressChip(),
+          if (quizStreak >= 1) ...[
+            const SizedBox(width: 6),
+            _buildComboOrSuperPower(compact: true),
+          ],
+          const Spacer(),
+          _compactHudIcon(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Reiniciar',
+            onPressed: resetGame,
+          ),
+          const SizedBox(width: 6),
+          _compactHudIcon(
+            icon: userPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            tooltip: userPaused ? 'Continuar' : 'Pausar',
+            onPressed: togglePause,
+          ),
+          const SizedBox(width: 6),
+          _compactHudIcon(
+            icon: isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            tooltip: isMuted ? 'Activar sonido' : 'Silenciar sonido',
+            color: isMuted ? Colors.white54 : Colors.yellow,
+            onPressed: toggleMute,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compactHudIcon({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+    Color color = Colors.yellow,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        width: 36,
+        height: 34,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.zero,
+            foregroundColor: color,
+            side: BorderSide(color: Colors.blue.shade300),
+            backgroundColor: const Color(0xFF101B35),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Icon(icon, size: 18),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBoardWidget({required bool horizontalMargin}) {
+    return AspectRatio(
+      aspectRatio: kMapWidth / kMapHeight,
+      child: Container(
+        margin: EdgeInsets.symmetric(
+          horizontal: horizontalMargin ? 10 : 6,
+          vertical: horizontalMargin ? 0 : 2,
+        ),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: AppSettings.highContrast
+                ? Colors.cyanAccent
+                : const Color(0xFF42A5F5),
+            width: 2,
+          ),
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.blue.withAlpha(55),
+              blurRadius: 16,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(7),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _painter,
+                  isComplex: true,
+                  willChange: true,
+                ),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: _frameNotifier,
+                builder: (context, _, _) {
+                  if (countdownMsRemaining > 0 &&
+                      !userPaused &&
+                      !questionActive &&
+                      gameRunning) {
+                    return IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(185),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: Colors.yellow, width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.yellow.withAlpha(70),
+                                blurRadius: 18,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'NIVEL $level',
+                                style: const TextStyle(
+                                  color: Colors.cyanAccent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                              Text(
+                                '${((countdownMsRemaining - 1) ~/ 550) + 1}',
+                                style: const TextStyle(
+                                  color: Colors.yellow,
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.05,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  if (frightenedMsRemaining > 0 &&
+                      !userPaused &&
+                      !questionActive &&
+                      gameRunning) {
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                        child: IgnorePointer(child: _buildPowerBar()),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+              if (userPaused)
+                Container(
+                  color: Colors.black.withAlpha(195),
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.pause_circle_filled,
+                        color: Colors.yellow,
+                        size: 40,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'PAUSA',
+                        style: TextStyle(
+                          color: Colors.yellow,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 5,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: togglePause,
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Continuar'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.yellow,
+                              foregroundColor: const Color(0xFF07101F),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _returnToMenu,
+                            icon: const Icon(Icons.home_rounded, size: 18),
+                            label: const Text('Menú'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSwipeMode = AppSettings.controlMode == ControlMode.swipe;
+
+    return PopScope(
+      // Evita que un gesto "Atrás" accidental en Android cierre la partida;
+      // en su lugar pausa de forma segura para que el usuario decida.
+      canPop: !gameRunning,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (gameRunning && !userPaused && !questionActive) {
+          setState(() {
+            userPaused = true;
+            _lastTickElapsed = null;
+          });
+        }
+      },
+      child: KeyboardListener(
+        focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: (KeyEvent event) {
+        if (event is! KeyDownEvent) return;
+        final key = event.logicalKey;
+
+        if (key == LogicalKeyboardKey.space ||
+            key == LogicalKeyboardKey.keyP ||
+            key == LogicalKeyboardKey.escape) {
+          togglePause();
+          return;
+        }
+
+        if (!gameRunning || userPaused || questionActive) return;
+
+        if (key == LogicalKeyboardKey.keyE && _canActivateSuperPower) {
+          _activateSuperPower();
+          return;
+        }
+
+        if (key == LogicalKeyboardKey.arrowRight) {
+          changeDirection('right');
+        } else if (key == LogicalKeyboardKey.arrowLeft) {
+          changeDirection('left');
+        } else if (key == LogicalKeyboardKey.arrowUp) {
+          changeDirection('up');
+        } else if (key == LogicalKeyboardKey.arrowDown) {
+          changeDirection('down');
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (isSwipeMode) {
+                // Modo horizontal (deslizar en cualquier zona de la pantalla).
+                return Column(
+                  children: [
+                    _buildLandscapeHud(),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: _onSwipeStart,
+                        onPanUpdate: _onSwipeUpdate,
+                        onPanEnd: _onSwipeEnd,
+                        child: Center(
+                          child: _buildBoardWidget(horizontalMargin: false),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 3),
+                      child: Text(
+                        'Desliza en cualquier parte para girar • $_levelHint',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 10.5,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              // Modo vertical clásico con Joystick / Pad táctil deslizable.
+              return Column(
+                children: [
+                  ScoreDisplay(
+                    level: level,
+                    score: score,
+                    lives: lives,
+                    isPaused: userPaused,
+                    isMuted: SoundManager.instance.muted,
+                    onReset: resetGame,
+                    onTogglePause: togglePause,
+                    onToggleMute: toggleMute,
+                  ),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: _onSwipeStart,
+                      onPanUpdate: _onSwipeUpdate,
+                      onPanEnd: _onSwipeEnd,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: 500,
+                            maxHeight: 420,
+                          ),
+                          child: _buildBoardWidget(horizontalMargin: true),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              _buildGhostProgressChip(),
+                              if (quizStreak >= 1) _buildComboOrSuperPower(),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            _levelHint,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        _touchControls(constraints.maxHeight),
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            'Usa el joystick o desliza • P para pausar',
+                            style: TextStyle(
+                              color: Colors.white38,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+}
