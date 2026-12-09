@@ -356,22 +356,37 @@ class _LifeSkillDialogCardState extends State<_LifeSkillDialogCard> {
 
     final continueButton = SizedBox(
       height: 42,
-      child: ElevatedButton.icon(
+      child: ElevatedButton(
         onPressed: () => Navigator.of(context).pop(_isCorrect),
-        icon: Icon(
-          _isCorrect ? Icons.play_arrow_rounded : Icons.arrow_forward_rounded,
-          size: 19,
-        ),
-        label: Text(
-          _continueLabel,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-        ),
         style: ElevatedButton.styleFrom(
           backgroundColor: _isCorrect ? Colors.yellow : const Color(0xFF1F386B),
           foregroundColor:
               _isCorrect ? const Color(0xFF07101F) : Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(13),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _isCorrect
+                    ? Icons.play_arrow_rounded
+                    : Icons.arrow_forward_rounded,
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _continueLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+            ],
           ),
         ),
       ),

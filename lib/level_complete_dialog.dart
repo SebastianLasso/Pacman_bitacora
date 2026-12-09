@@ -96,12 +96,16 @@ void showLevelCompleteDialog(
                               size: 20,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              'Puntuación: $score',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                            Flexible(
+                              child: Text(
+                                'Puntuación: $score',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ],
@@ -136,24 +140,34 @@ void showLevelCompleteDialog(
                       const SizedBox(height: 16),
                       SizedBox(
                         height: 46,
-                        child: ElevatedButton.icon(
+                        child: ElevatedButton(
                           onPressed: () {
                             Navigator.of(context).pop();
                             onNextLevel();
                           },
-                          icon: const Icon(Icons.arrow_forward_rounded),
-                          label: const Text(
-                            'Siguiente nivel',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                            ),
-                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.yellow,
                             foregroundColor: const Color(0xFF07101F),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.arrow_forward_rounded),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Siguiente nivel',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

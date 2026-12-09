@@ -18,14 +18,20 @@ import 'levels.dart';
 import 'life_skill_dialog.dart';
 import 'life_skills_bank.dart';
 import 'lose_dialog.dart';
+import 'saved_game_storage.dart';
 import 'score_display.dart';
 import 'skills_progress_storage.dart';
 import 'sound_manager.dart';
 
 class GameScreen extends StatefulWidget {
   final int initialQuizStreak;
+  final SavedGameState? savedState;
 
-  const GameScreen({super.key, this.initialQuizStreak = 0});
+  const GameScreen({
+    super.key,
+    this.initialQuizStreak = 0,
+    this.savedState,
+  });
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -55,6 +61,7 @@ class _GameScreenState extends State<GameScreen>
   bool get _canActivateSuperPower =>
       quizStreak >= kSuperPowerComboTarget &&
       gameRunning &&
+      !_awaitingLandscapeStart &&
       !userPaused &&
       !questionActive &&
       !dying;
@@ -69,11 +76,16 @@ class _GameScreenState extends State<GameScreen>
 
   int get _eatenGhostCount => ghosts.where((g) => g.eatenThisLevel).length;
 
+  bool get _allGhostsEaten =>
+      ghosts.isNotEmpty && ghosts.every((g) => g.eatenThisLevel);
+
   bool gameRunning = true;
   bool paused = false; // breve pausa tras perder una vida
   int readyPauseMsRemaining = 0;
   bool userPaused = false; // pausa manual (botón, barra espaciadora o P)
   bool questionActive = false; // pausa automática durante retos educativos
+  bool _awaitingLandscapeStart =
+      false; // espera a que el jugador gire el teléfono y pulse Empezar
 
   // --- Animación de Pac-Man ---
   double facingAngle = 0; // hacia dónde mira (suavizado)
@@ -118,17 +130,137 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
-    quizStreak = widget.initialQuizStreak;
+    _awaitingLandscapeStart = AppSettings.controlMode == ControlMode.swipe;
     WidgetsBinding.instance.addObserver(this);
     _applyOrientation();
     unawaited(_loadHighScore());
-    GameMap.loadLevel(level, _rand);
-    ghosts = _createGhosts();
-    ghostProjectiles.clear();
+    if (widget.savedState != null) {
+      _restoreFromSavedState(widget.savedState!);
+    } else {
+      quizStreak = widget.initialQuizStreak;
+      GameMap.loadLevel(level, _rand);
+      ghosts = _createGhosts();
+      ghostProjectiles.clear();
+    }
     _painter = GamePainter(data: _renderData, repaint: _frameNotifier);
     _syncRenderData();
     _ticker = createTicker(_onTick);
+    if (!_awaitingLandscapeStart) {
+      startGame();
+    }
+  }
+
+  void _restoreFromSavedState(SavedGameState saved) {
+    level = saved.level;
+    GameMap.restoreSnapshot(saved.mapSnapshot);
+    pacmanX = saved.pacmanX;
+    pacmanY = saved.pacmanY;
+    direction = saved.direction;
+    nextDirection = saved.nextDirection;
+    facingAngle = saved.facingAngle;
+    mouthOpenness = saved.mouthOpenness;
+    _mouthPhase = saved.mouthPhase;
+    score = saved.score;
+    lives = saved.lives;
+    frightenedMsRemaining = saved.frightenedMsRemaining;
+    _frightenedMaxMs = saved.frightenedMaxMs;
+    superPowerActive = saved.superPowerActive;
+    _rainbowMs = saved.rainbowMs;
+    invulnerableMsRemaining = saved.invulnerableMsRemaining;
+    // Breve cuenta regresiva 3-2-1 al reanudar para evitar golpes al instante.
+    countdownMsRemaining = saved.dying
+        ? saved.countdownMsRemaining
+        : max(saved.countdownMsRemaining, 1650);
+    ghostComboCount = saved.ghostComboCount;
+    quizStreak = saved.quizStreak;
+    paused = saved.paused;
+    readyPauseMsRemaining = saved.readyPauseMsRemaining;
+    dying = saved.dying;
+    dyingMs = saved.dyingMs;
+    fruitX = saved.fruitX;
+    fruitY = saved.fruitY;
+    fruitActiveMsRemaining = saved.fruitActiveMsRemaining;
+    fruitSpawnCountdownMs = saved.fruitSpawnCountdownMs;
+    _fruitOnEmptyCell = saved.fruitOnEmptyCell;
+    pacmanTeleportCooldownMs = saved.pacmanTeleportCooldownMs;
+
+    final difficulty = AppSettings.difficulty;
+    final normalSpeed = Levels.ghostSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+    final frightSpeed = Levels.frightenedSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+    ghosts = saved.ghosts
+        .map(
+          (g) => g.toGhost(
+            normalSpeed: normalSpeed,
+            frightenedSpeed: frightSpeed,
+          ),
+        )
+        .toList();
+    ghostProjectiles
+      ..clear()
+      ..addAll(saved.ghostProjectiles.map((p) => p.toProjectile()));
+
+    if (_allGhostsEaten && fruitX != null) {
+      _despawnFruit(eaten: false);
+    }
+
+    gameRunning = true;
+    userPaused = false;
+    questionActive = false;
+    particles.clear();
+    floatingTexts.clear();
+  }
+
+  SavedGameState _captureSavedState() {
+    return SavedGameState(
+      level: level,
+      pacmanX: pacmanX,
+      pacmanY: pacmanY,
+      direction: direction,
+      nextDirection: nextDirection,
+      facingAngle: facingAngle,
+      mouthOpenness: mouthOpenness,
+      mouthPhase: _mouthPhase,
+      score: score,
+      lives: lives,
+      frightenedMsRemaining: frightenedMsRemaining,
+      frightenedMaxMs: _frightenedMaxMs,
+      superPowerActive: superPowerActive,
+      rainbowMs: _rainbowMs,
+      invulnerableMsRemaining: invulnerableMsRemaining,
+      countdownMsRemaining: countdownMsRemaining,
+      ghostComboCount: ghostComboCount,
+      quizStreak: quizStreak,
+      paused: paused,
+      readyPauseMsRemaining: readyPauseMsRemaining,
+      dying: dying,
+      dyingMs: dyingMs,
+      fruitX: fruitX,
+      fruitY: fruitY,
+      fruitActiveMsRemaining: fruitActiveMsRemaining,
+      fruitSpawnCountdownMs: fruitSpawnCountdownMs,
+      fruitOnEmptyCell: _fruitOnEmptyCell,
+      pacmanTeleportCooldownMs: pacmanTeleportCooldownMs,
+      mapSnapshot: GameMap.captureSnapshot(),
+      ghosts: ghosts.map(GhostSnapshot.fromGhost).toList(),
+      ghostProjectiles: ghostProjectiles
+          .map(GhostProjectileSnapshot.fromProjectile)
+          .toList(),
+    );
+  }
+
+  void _confirmLandscapeStart() {
+    if (!_awaitingLandscapeStart) return;
+    setState(() {
+      _awaitingLandscapeStart = false;
+    });
     startGame();
+    _focusNode.requestFocus();
   }
 
   void _syncRenderData() {
@@ -185,7 +317,13 @@ class _GameScreenState extends State<GameScreen>
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      if (gameRunning && !userPaused && !questionActive) {
+      if (gameRunning &&
+          !_awaitingLandscapeStart &&
+          !userPaused &&
+          !questionActive) {
+        if (lives > 0) {
+          unawaited(SavedGameStorage.save(_captureSavedState()));
+        }
         setState(() {
           userPaused = true;
           _lastTickElapsed = null;
@@ -251,7 +389,9 @@ class _GameScreenState extends State<GameScreen>
   /// Reinicio completo: vuelve al nivel 1 con puntaje y vidas en cero.
   void resetGame() {
     _stopLoop();
+    unawaited(SavedGameStorage.clear());
     setState(() {
+      _awaitingLandscapeStart = false;
       level = 1;
       GameMap.loadLevel(level, _rand);
       pacmanX = GameMap.pacmanStart[0];
@@ -408,7 +548,9 @@ class _GameScreenState extends State<GameScreen>
     final prev = _lastTickElapsed;
     _lastTickElapsed = elapsed;
     if (prev == null) return;
-    if (!gameRunning || userPaused || questionActive) return;
+    if (!gameRunning || _awaitingLandscapeStart || userPaused || questionActive) {
+      return;
+    }
 
     final rawMs = (elapsed - prev).inMicroseconds / 1000.0;
     // Acotamos el delta para evitar saltos bruscos si la app vuelve de 2º plano.
@@ -869,9 +1011,19 @@ class _GameScreenState extends State<GameScreen>
     fruitY = null;
     fruitActiveMsRemaining = 0;
     fruitSpawnCountdownMs = kFruitFirstDelayMs;
+    _fruitOnEmptyCell = false;
   }
 
   void _updateFruit(int deltaMs) {
+    // Una vez derrotados todos los fantasmas del nivel no vuelven a salir
+    // frutas hasta el siguiente nivel para evitar farmear puntos infinitos.
+    if (_allGhostsEaten) {
+      if (fruitX != null) {
+        _despawnFruit(eaten: false);
+      }
+      return;
+    }
+
     if (fruitX != null) {
       fruitActiveMsRemaining -= deltaMs;
       if (fruitActiveMsRemaining <= 0) {
@@ -886,6 +1038,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _spawnFruit() {
+    if (_allGhostsEaten) return;
     // Preferimos poner la fruta sobre un punto normal que todavía no se
     // haya comido (así no se pierde ningún punto, solo cambia su forma
     // temporalmente). Si ya no quedan puntos, la ponemos sobre una celda
@@ -1076,6 +1229,9 @@ class _GameScreenState extends State<GameScreen>
             lifeMs: 950,
           );
           g.defeat();
+          if (_allGhostsEaten && fruitX != null) {
+            _despawnFruit(eaten: false);
+          }
           _checkLevelComplete();
         } else if (invulnerableMsRemaining <= 0) {
           _startDeath();
@@ -1186,6 +1342,7 @@ class _GameScreenState extends State<GameScreen>
       floatingTexts.clear();
       gameRunning = false;
       _stopLoop();
+      unawaited(SavedGameStorage.clear());
       final isNewRecord = score > 0 && score > highScore;
       if (isNewRecord) {
         highScore = score;
@@ -1197,7 +1354,7 @@ class _GameScreenState extends State<GameScreen>
         resetGame,
         highScore: highScore,
         isNewRecord: isNewRecord,
-        onMenu: _returnToMenu,
+        onMenu: () => _returnToMenu(saveProgress: false),
       );
       return;
     }
@@ -1250,7 +1407,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void togglePause() {
-    if (!gameRunning || questionActive) return;
+    if (!gameRunning || _awaitingLandscapeStart || questionActive) return;
     setState(() {
       userPaused = !userPaused;
       _lastTickElapsed = null;
@@ -1258,10 +1415,16 @@ class _GameScreenState extends State<GameScreen>
     _focusNode.requestFocus(); // para que las flechas sigan funcionando
   }
 
-  void _returnToMenu() {
+  void _returnToMenu({bool saveProgress = true}) {
     if (score > highScore) {
       highScore = score;
       unawaited(HighScoreStorage.saveIfHigher(score));
+    }
+    if (saveProgress &&
+        gameRunning &&
+        lives > 0 &&
+        !_awaitingLandscapeStart) {
+      unawaited(SavedGameStorage.save(_captureSavedState()));
     }
     _stopLoop();
     if (Navigator.of(context).canPop()) {
@@ -1275,6 +1438,9 @@ class _GameScreenState extends State<GameScreen>
   }
 
   String get _levelHint {
+    if (_allGhostsEaten) {
+      return '¡Fantasmas derrotados! Come los puntos restantes para pasar de nivel';
+    }
     if (level >= 4) {
       return '¡Cuidado! Los fantasmas pueden usar la fruta para disparar';
     }
@@ -1537,7 +1703,12 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onSwipeUpdate(DragUpdateDetails details) {
-    if (!gameRunning || userPaused || questionActive) return;
+    if (!gameRunning ||
+        _awaitingLandscapeStart ||
+        userPaused ||
+        questionActive) {
+      return;
+    }
     _panAccumulated += details.delta;
     const threshold = 20.0;
     if (_panAccumulated.distance < threshold) return;
@@ -1604,81 +1775,278 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _buildLandscapeHud() {
     final isMuted = SoundManager.instance.muted;
+    final hudRow = Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFF101B35),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: Colors.cyanAccent.withAlpha(120)),
+          ),
+          child: Text(
+            'N$level',
+            style: const TextStyle(
+              color: Colors.cyanAccent,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFF101B35),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: Colors.yellow.withAlpha(120)),
+          ),
+          child: Text(
+            'Score: $score',
+            style: const TextStyle(
+              color: Colors.yellow,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(
+            lives,
+            (_) => const Icon(
+              Icons.favorite,
+              color: Colors.redAccent,
+              size: 16,
+            ),
+          ),
+        ),
+        const Spacer(),
+        _buildGhostProgressChip(),
+        if (quizStreak >= 1) ...[
+          const SizedBox(width: 6),
+          _buildComboOrSuperPower(compact: true),
+        ],
+        const Spacer(),
+        _compactHudIcon(
+          icon: Icons.refresh_rounded,
+          tooltip: 'Reiniciar',
+          onPressed: resetGame,
+        ),
+        const SizedBox(width: 6),
+        _compactHudIcon(
+          icon: userPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+          tooltip: userPaused ? 'Continuar' : 'Pausar',
+          onPressed: togglePause,
+        ),
+        const SizedBox(width: 6),
+        _compactHudIcon(
+          icon: isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+          tooltip: isMuted ? 'Activar sonido' : 'Silenciar sonido',
+          color: isMuted ? Colors.white54 : Colors.yellow,
+          onPressed: toggleMute,
+        ),
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF101B35),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: Colors.cyanAccent.withAlpha(120)),
-            ),
-            child: Text(
-              'N$level',
-              style: const TextStyle(
-                color: Colors.cyanAccent,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+      child: LayoutBuilder(
+        builder: (context, hudConstraints) {
+          if (hudConstraints.maxWidth < 500) {
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(width: 500, child: hudRow),
+            );
+          }
+          return hudRow;
+        },
+      ),
+    );
+  }
+
+  Widget _buildLandscapeStartPrompt(BoxConstraints constraints) {
+    final isLandscape = constraints.maxWidth > constraints.maxHeight;
+    final isCompactHeight = constraints.maxHeight < 420;
+    final isResuming = widget.savedState != null;
+
+    return Container(
+      color: const Color(0xFF050812),
+      width: double.infinity,
+      height: double.infinity,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: isCompactHeight ? 10 : 20,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Container(
+              padding: EdgeInsets.all(isCompactHeight ? 16 : 22),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0C152B),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: Colors.cyanAccent.withAlpha(190),
+                  width: 2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.cyanAccent.withAlpha(50),
+                    blurRadius: 24,
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: isCompactHeight ? 52 : 66,
+                      height: isCompactHeight ? 52 : 66,
+                      decoration: BoxDecoration(
+                        color: Colors.cyanAccent.withAlpha(28),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.cyanAccent,
+                          width: 1.8,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.screen_rotation_rounded,
+                        color: Colors.cyanAccent,
+                        size: isCompactHeight ? 28 : 34,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: isCompactHeight ? 10 : 14),
+                  const Text(
+                    'Modo Horizontal',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.yellow,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  SizedBox(height: isCompactHeight ? 6 : 10),
+                  const Text(
+                    'Por favor girar el teléfono horizontal para una mejor experiencia',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
+                  ),
+                  SizedBox(height: isCompactHeight ? 8 : 12),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (isLandscape
+                                ? Colors.greenAccent
+                                : Colors.amberAccent)
+                            .withAlpha(28),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: (isLandscape
+                                  ? Colors.greenAccent
+                                  : Colors.amberAccent)
+                              .withAlpha(150),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isLandscape
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.rotate_90_degrees_cw_rounded,
+                            color: isLandscape
+                                ? Colors.greenAccent
+                                : Colors.amberAccent,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              isLandscape
+                                  ? (isResuming
+                                        ? '¡Listo! Nivel $level • Score: $score'
+                                        : '¡Pantalla horizontal lista!')
+                                  : 'Gira el dispositivo y pulsa Empezar',
+                              style: TextStyle(
+                                color: isLandscape
+                                    ? Colors.greenAccent
+                                    : Colors.amberAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: isCompactHeight ? 12 : 18),
+                  SizedBox(
+                    height: isCompactHeight ? 44 : 50,
+                    child: ElevatedButton.icon(
+                      onPressed: _confirmLandscapeStart,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                      label: const Text(
+                        'Empezar',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.yellow,
+                        foregroundColor: const Color(0xFF07101F),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 8,
+                        shadowColor: Colors.orangeAccent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () => _returnToMenu(saveProgress: false),
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      size: 16,
+                      color: Colors.white60,
+                    ),
+                    label: const Text(
+                      'Volver al menú',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF101B35),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: Colors.yellow.withAlpha(120)),
-            ),
-            child: Text(
-              'Score: $score',
-              style: const TextStyle(
-                color: Colors.yellow,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(
-              lives,
-              (_) => const Icon(
-                Icons.favorite,
-                color: Colors.redAccent,
-                size: 16,
-              ),
-            ),
-          ),
-          const Spacer(),
-          _buildGhostProgressChip(),
-          if (quizStreak >= 1) ...[
-            const SizedBox(width: 6),
-            _buildComboOrSuperPower(compact: true),
-          ],
-          const Spacer(),
-          _compactHudIcon(
-            icon: Icons.refresh_rounded,
-            tooltip: 'Reiniciar',
-            onPressed: resetGame,
-          ),
-          const SizedBox(width: 6),
-          _compactHudIcon(
-            icon: userPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-            tooltip: userPaused ? 'Continuar' : 'Pausar',
-            onPressed: togglePause,
-          ),
-          const SizedBox(width: 6),
-          _compactHudIcon(
-            icon: isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-            tooltip: isMuted ? 'Activar sonido' : 'Silenciar sonido',
-            color: isMuted ? Colors.white54 : Colors.yellow,
-            onPressed: toggleMute,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1894,10 +2262,13 @@ class _GameScreenState extends State<GameScreen>
     return PopScope(
       // Evita que un gesto "Atrás" accidental en Android cierre la partida;
       // en su lugar pausa de forma segura para que el usuario decida.
-      canPop: !gameRunning,
+      canPop: !gameRunning || _awaitingLandscapeStart,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (gameRunning && !userPaused && !questionActive) {
+        if (gameRunning &&
+            !_awaitingLandscapeStart &&
+            !userPaused &&
+            !questionActive) {
           setState(() {
             userPaused = true;
             _lastTickElapsed = null;
@@ -1906,41 +2277,53 @@ class _GameScreenState extends State<GameScreen>
       },
       child: KeyboardListener(
         focusNode: _focusNode,
-      autofocus: true,
-      onKeyEvent: (KeyEvent event) {
-        if (event is! KeyDownEvent) return;
-        final key = event.logicalKey;
+        autofocus: true,
+        onKeyEvent: (KeyEvent event) {
+          if (event is! KeyDownEvent) return;
+          final key = event.logicalKey;
 
-        if (key == LogicalKeyboardKey.space ||
-            key == LogicalKeyboardKey.keyP ||
-            key == LogicalKeyboardKey.escape) {
-          togglePause();
-          return;
-        }
+          if (_awaitingLandscapeStart) {
+            if (key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.space) {
+              _confirmLandscapeStart();
+            }
+            return;
+          }
 
-        if (!gameRunning || userPaused || questionActive) return;
+          if (key == LogicalKeyboardKey.space ||
+              key == LogicalKeyboardKey.keyP ||
+              key == LogicalKeyboardKey.escape) {
+            togglePause();
+            return;
+          }
 
-        if (key == LogicalKeyboardKey.keyE && _canActivateSuperPower) {
-          _activateSuperPower();
-          return;
-        }
+          if (!gameRunning || userPaused || questionActive) return;
 
-        if (key == LogicalKeyboardKey.arrowRight) {
-          changeDirection('right');
-        } else if (key == LogicalKeyboardKey.arrowLeft) {
-          changeDirection('left');
-        } else if (key == LogicalKeyboardKey.arrowUp) {
-          changeDirection('up');
-        } else if (key == LogicalKeyboardKey.arrowDown) {
-          changeDirection('down');
-        }
-      },
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (isSwipeMode) {
+          if (key == LogicalKeyboardKey.keyE && _canActivateSuperPower) {
+            _activateSuperPower();
+            return;
+          }
+
+          if (key == LogicalKeyboardKey.arrowRight) {
+            changeDirection('right');
+          } else if (key == LogicalKeyboardKey.arrowLeft) {
+            changeDirection('left');
+          } else if (key == LogicalKeyboardKey.arrowUp) {
+            changeDirection('up');
+          } else if (key == LogicalKeyboardKey.arrowDown) {
+            changeDirection('down');
+          }
+        },
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (isSwipeMode && _awaitingLandscapeStart) {
+                  return _buildLandscapeStartPrompt(constraints);
+                }
+
+                if (isSwipeMode) {
                 // Modo horizontal (deslizar en cualquier zona de la pantalla).
                 return Column(
                   children: [

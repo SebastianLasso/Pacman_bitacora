@@ -6,6 +6,7 @@ import 'app_settings.dart';
 import 'game_screen.dart';
 import 'high_score_storage.dart';
 import 'how_to_play_dialog.dart';
+import 'saved_game_storage.dart';
 import 'settings_dialog.dart';
 import 'skills_progress_screen.dart';
 import 'skills_progress_storage.dart';
@@ -36,6 +37,7 @@ class _StartScreenState extends State<StartScreen>
     final loaded = await HighScoreStorage.loadHighScore();
     await SkillsProgressStorage.load();
     await AppSettings.load();
+    await SavedGameStorage.load();
     if (mounted) {
       setState(() => _highScore = loaded);
     }
@@ -57,9 +59,15 @@ class _StartScreenState extends State<StartScreen>
   }
 
   Future<void> _startGame() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (context) => const GameScreen()));
+    final saved = SavedGameStorage.cached;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => GameScreen(savedState: saved),
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
     await _loadHighScore();
   }
 
@@ -76,6 +84,8 @@ class _StartScreenState extends State<StartScreen>
     final greeting = playerName.isNotEmpty
         ? '¡Hola, $playerName!'
         : '¡El laberinto te espera!';
+    final savedGame = SavedGameStorage.cached;
+    final hasSavedGame = savedGame != null;
 
     return Scaffold(
       backgroundColor: const Color(0xFF050812),
@@ -86,7 +96,7 @@ class _StartScreenState extends State<StartScreen>
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 12,
+                  vertical: 8,
                 ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 460),
@@ -124,11 +134,11 @@ class _StartScreenState extends State<StartScreen>
                     style: TextStyle(color: Colors.white70, height: 1.4),
                   ),
                   if (_highScore > 0) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 7,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF132245),
@@ -158,7 +168,7 @@ class _StartScreenState extends State<StartScreen>
                       ),
                     ),
                   ],
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   const _FeatureCard(
                     icon: Icons.psychology_rounded,
                     color: Colors.greenAccent,
@@ -166,7 +176,7 @@ class _StartScreenState extends State<StartScreen>
                     description:
                         'Responde casos reales en frutas para activar el poder y ganar vidas.',
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 7),
                   const _FeatureCard(
                     icon: Icons.touch_app_rounded,
                     color: Colors.cyanAccent,
@@ -174,7 +184,7 @@ class _StartScreenState extends State<StartScreen>
                     description:
                         'Desliza o usa el pad en laberintos con puertas móviles.',
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -185,9 +195,9 @@ class _StartScreenState extends State<StartScreen>
                         color: Color(0xFF07101F),
                         size: 28,
                       ),
-                      label: const Text(
-                        'JUGAR',
-                        style: TextStyle(
+                      label: Text(
+                        hasSavedGame ? 'CONTINUAR' : 'JUGAR',
+                        style: const TextStyle(
                           color: Color(0xFF07101F),
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
@@ -204,6 +214,32 @@ class _StartScreenState extends State<StartScreen>
                       ),
                     ),
                   ),
+                  if (hasSavedGame) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.bookmark_rounded,
+                          color: Colors.amberAccent,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Partida en pausa • Nivel ${savedGame.level} • Score: ${savedGame.score}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 9),
                   SizedBox(
                     width: double.infinity,
@@ -307,7 +343,7 @@ class _FeatureCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: const Color(0xFF111A30),
         borderRadius: BorderRadius.circular(16),
@@ -356,7 +392,7 @@ class _AnimatedPacman extends StatelessWidget {
       animation: controller,
       builder: (context, child) {
         return CustomPaint(
-          size: const Size(68, 68),
+          size: const Size(60, 60),
           painter: _PacmanIconPainter(mouthOpen: controller.value),
         );
       },

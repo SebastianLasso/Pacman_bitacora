@@ -3,6 +3,67 @@ import 'dart:math';
 import 'constants.dart';
 import 'levels.dart';
 
+/// Instantánea serializable del estado actual del laberinto (puntos comidos,
+/// fruta activa y temporizador/posiciones de paredes trampa).
+class GameMapSnapshot {
+  final List<List<int>> layout;
+  final int trapTimerMs;
+  final bool trapWallsOpen;
+  final int trapMsUntilClose;
+  final int activeTrapCount;
+  final Map<int, int> trapUnderlying;
+
+  const GameMapSnapshot({
+    required this.layout,
+    required this.trapTimerMs,
+    required this.trapWallsOpen,
+    required this.trapMsUntilClose,
+    required this.activeTrapCount,
+    required this.trapUnderlying,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'layout': layout.map((row) => List<int>.from(row)).toList(),
+    'trapTimerMs': trapTimerMs,
+    'trapWallsOpen': trapWallsOpen,
+    'trapMsUntilClose': trapMsUntilClose,
+    'activeTrapCount': activeTrapCount,
+    'trapUnderlying': {
+      for (final entry in trapUnderlying.entries) '${entry.key}': entry.value,
+    },
+  };
+
+  static GameMapSnapshot? fromJson(Map<String, dynamic> json) {
+    final rawLayout = json['layout'];
+    if (rawLayout is! List || rawLayout.length != kMapHeight) return null;
+    final parsedLayout = <List<int>>[];
+    for (final row in rawLayout) {
+      if (row is! List || row.length != kMapWidth) return null;
+      parsedLayout.add(row.map((cell) => (cell as num).toInt()).toList());
+    }
+
+    final rawUnderlying = json['trapUnderlying'];
+    final underlying = <int, int>{};
+    if (rawUnderlying is Map) {
+      for (final entry in rawUnderlying.entries) {
+        final key = int.tryParse(entry.key.toString());
+        if (key != null && entry.value is num) {
+          underlying[key] = (entry.value as num).toInt();
+        }
+      }
+    }
+
+    return GameMapSnapshot(
+      layout: parsedLayout,
+      trapTimerMs: (json['trapTimerMs'] as num?)?.toInt() ?? 0,
+      trapWallsOpen: json['trapWallsOpen'] as bool? ?? true,
+      trapMsUntilClose: (json['trapMsUntilClose'] as num?)?.toInt() ?? kTrapOpenMs,
+      activeTrapCount: (json['activeTrapCount'] as num?)?.toInt() ?? 0,
+      trapUnderlying: underlying,
+    );
+  }
+}
+
 class GameMap {
   static const List<List<int>> originalLayout = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -52,6 +113,28 @@ class GameMap {
     layout = Levels.layoutForLevel(level, random);
     _activeTrapCount = Levels.trapCountForLevel(level);
     _resetDynamicState();
+  }
+
+  static GameMapSnapshot captureSnapshot() {
+    return GameMapSnapshot(
+      layout: layout.map((row) => List<int>.from(row)).toList(),
+      trapTimerMs: _trapTimerMs,
+      trapWallsOpen: trapWallsOpen,
+      trapMsUntilClose: trapMsUntilClose,
+      activeTrapCount: _activeTrapCount,
+      trapUnderlying: Map<int, int>.from(_trapUnderlying),
+    );
+  }
+
+  static void restoreSnapshot(GameMapSnapshot snapshot) {
+    layout = snapshot.layout.map((row) => List<int>.from(row)).toList();
+    _trapTimerMs = snapshot.trapTimerMs;
+    trapWallsOpen = snapshot.trapWallsOpen;
+    trapMsUntilClose = snapshot.trapMsUntilClose;
+    _activeTrapCount = snapshot.activeTrapCount;
+    _trapUnderlying
+      ..clear()
+      ..addAll(snapshot.trapUnderlying);
   }
 
   static void _resetDynamicState() {

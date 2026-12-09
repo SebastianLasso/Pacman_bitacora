@@ -1,12 +1,16 @@
 import 'dart:math';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:Pacman/app_settings.dart';
-import 'package:Pacman/constants.dart';
-import 'package:Pacman/game_map.dart';
-import 'package:Pacman/levels.dart';
-import 'package:Pacman/life_skills_bank.dart';
-import 'package:Pacman/skills_progress_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:Pacman_peage/app_settings.dart';
+import 'package:Pacman_peage/constants.dart';
+import 'package:Pacman_peage/game_map.dart';
+import 'package:Pacman_peage/ghost.dart';
+import 'package:Pacman_peage/levels.dart';
+import 'package:Pacman_peage/life_skills_bank.dart';
+import 'package:Pacman_peage/saved_game_storage.dart';
+import 'package:Pacman_peage/skills_progress_storage.dart';
 
 void main() {
   test('debe contar los puntos restantes del mapa', () {
@@ -218,5 +222,89 @@ void main() {
     }
     expect(offers, greaterThan(5));
     expect(offers, lessThan(35));
+  });
+
+  test('SavedGameStorage guarda, serializa y restaura una partida completa', () async {
+    SharedPreferences.setMockInitialValues({});
+    SavedGameStorage.resetForTest();
+
+    GameMap.loadLevel(3, Random(5));
+    GameMap.layout[1][1] = 0;
+    GameMap.layout[1][2] = 0;
+    final mapBefore = GameMap.captureSnapshot();
+    final pelletsBefore = GameMap.countRemainingPellets();
+
+    final ghostA = Ghost(startX: 5, startY: 3, color: Colors.red, chaser: true)
+      ..eatenThisLevel = true;
+    final ghostB = Ghost(startX: 9, startY: 3, color: Colors.cyanAccent)
+      ..x = 10.5
+      ..y = 3.0
+      ..mode = GhostMode.frightened;
+
+    final state = SavedGameState(
+      level: 3,
+      pacmanX: 2.5,
+      pacmanY: 1.0,
+      direction: 'right',
+      nextDirection: 'down',
+      facingAngle: 0,
+      mouthOpenness: 0.4,
+      mouthPhase: 1.2,
+      score: 480,
+      lives: 2,
+      frightenedMsRemaining: 3200,
+      frightenedMaxMs: 5300,
+      superPowerActive: false,
+      rainbowMs: 0,
+      invulnerableMsRemaining: 0,
+      countdownMsRemaining: 0,
+      ghostComboCount: 1,
+      quizStreak: 4,
+      paused: false,
+      readyPauseMsRemaining: 0,
+      dying: false,
+      dyingMs: 0,
+      fruitX: null,
+      fruitY: null,
+      fruitActiveMsRemaining: 0,
+      fruitSpawnCountdownMs: 4200,
+      fruitOnEmptyCell: false,
+      pacmanTeleportCooldownMs: 0,
+      mapSnapshot: mapBefore,
+      ghosts: [
+        GhostSnapshot.fromGhost(ghostA),
+        GhostSnapshot.fromGhost(ghostB),
+      ],
+      ghostProjectiles: const [],
+    );
+
+    await SavedGameStorage.save(state);
+    expect(SavedGameStorage.hasSavedGame, isTrue);
+
+    // Simulamos un reinicio en memoria y recargamos desde SharedPreferences.
+    SavedGameStorage.resetForTest();
+    expect(SavedGameStorage.hasSavedGame, isFalse);
+
+    final loaded = await SavedGameStorage.load();
+    expect(loaded, isNotNull);
+    expect(loaded!.level, 3);
+    expect(loaded.score, 480);
+    expect(loaded.lives, 2);
+    expect(loaded.pacmanX, 2.5);
+    expect(loaded.quizStreak, 4);
+    expect(loaded.ghosts.length, 2);
+    expect(loaded.ghosts[0].eatenThisLevel, isTrue);
+    expect(loaded.ghosts[1].eatenThisLevel, isFalse);
+    expect(loaded.ghosts[1].mode, GhostMode.frightened);
+
+    GameMap.loadLevel(1);
+    GameMap.restoreSnapshot(loaded.mapSnapshot);
+    expect(GameMap.countRemainingPellets(), pelletsBefore);
+    expect(GameMap.layout[1][1], 0);
+    expect(GameMap.layout[1][2], 0);
+
+    await SavedGameStorage.clear();
+    expect(SavedGameStorage.hasSavedGame, isFalse);
+    expect(await SavedGameStorage.load(), isNull);
   });
 }

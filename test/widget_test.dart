@@ -2,18 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:Pacman/achievement_toast.dart';
-import 'package:Pacman/app_settings.dart';
-import 'package:Pacman/game_screen.dart';
-import 'package:Pacman/life_skill_dialog.dart';
-import 'package:Pacman/life_skills_bank.dart';
-import 'package:Pacman/main.dart';
-import 'package:Pacman/skills_progress_storage.dart';
+import 'package:Pacman_peage/achievement_toast.dart';
+import 'package:Pacman_peage/app_settings.dart';
+import 'package:Pacman_peage/constants.dart';
+import 'package:Pacman_peage/game_map.dart';
+import 'package:Pacman_peage/game_screen.dart';
+import 'package:Pacman_peage/ghost.dart';
+import 'package:Pacman_peage/high_score_storage.dart';
+import 'package:Pacman_peage/life_skill_dialog.dart';
+import 'package:Pacman_peage/life_skills_bank.dart';
+import 'package:Pacman_peage/main.dart';
+import 'package:Pacman_peage/saved_game_storage.dart';
+import 'package:Pacman_peage/skills_progress_storage.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     AppSettings.resetForTest();
+    SavedGameStorage.resetForTest();
+    HighScoreStorage.resetCacheForTest();
   });
   testWidgets('el menú presenta el botón para iniciar', (tester) async {
     tester.view.physicalSize = const Size(400, 850);
@@ -67,32 +74,56 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   });
 
-  testWidgets('la pausa muestra botón para volver al menú sin desbordes', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 740);
-    tester.view.devicePixelRatio = 1;
-    await tester.pumpWidget(const PacmanApp());
+  testWidgets(
+    'salir al menú desde pausa cambia JUGAR por CONTINUAR y retoma el progreso',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(const PacmanApp());
 
-    await tester.tap(find.text('JUGAR'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('JUGAR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.text('Pausar'));
-    await tester.pump();
+      // Dejamos terminar la cuenta regresiva y avanzar a Pac-Man para sumar puntos.
+      for (int i = 0; i < 65; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+      final pelletsBeforePause = GameMap.countRemainingPellets();
 
-    expect(find.text('PAUSA'), findsOneWidget);
-    expect(find.text('Menú'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
 
-    await tester.tap(find.text('Menú'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('PAUSA'), findsOneWidget);
+      expect(find.text('Menú'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-    expect(find.text('JUGAR'), findsOneWidget);
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
+      await tester.tap(find.text('Menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // En el lugar del botón JUGAR ahora aparece CONTINUAR con el progreso guardado.
+      expect(find.text('JUGAR'), findsNothing);
+      expect(find.text('CONTINUAR'), findsOneWidget);
+      expect(SavedGameStorage.hasSavedGame, isTrue);
+      final savedScore = SavedGameStorage.cached!.score;
+      expect(savedScore, greaterThan(0));
+      expect(tester.takeException(), isNull);
+
+      // Al pulsar CONTINUAR se retoma exactamente donde se dejó.
+      await tester.tap(find.text('CONTINUAR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(GameScreen), findsOneWidget);
+      expect(find.text('Score: $savedScore'), findsOneWidget);
+      expect(GameMap.countRemainingPellets(), pelletsBeforePause);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
 
   testWidgets('el diálogo de Habilidades para la Vida valida respuestas A/B/C', (
     tester,
@@ -227,7 +258,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('el modo Deslizar se adapta a pantalla horizontal sin pad ni desbordes', (
+  testWidgets('el modo Deslizar muestra aviso horizontal, espera Empezar y se adapta sin desbordes', (
     tester,
   ) async {
     AppSettings.resetForTest();
@@ -238,6 +269,26 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: GameScreen()));
     await tester.pump();
 
+    // Antes de iniciar muestra el mensaje de girar horizontal y el botón Empezar.
+    expect(
+      find.text(
+        'Por favor girar el teléfono horizontal para una mejor experiencia',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Empezar'), findsOneWidget);
+    expect(find.text('N1'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Aunque pase el tiempo, el juego espera a que el usuario presione Empezar.
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Empezar'), findsOneWidget);
+    expect(find.text('N1'), findsNothing);
+
+    await tester.tap(find.text('Empezar'));
+    await tester.pump();
+
+    expect(find.text('Empezar'), findsNothing);
     expect(find.text('N1'), findsOneWidget);
     expect(find.textContaining('Score:'), findsOneWidget);
     expect(find.text('0/3'), findsOneWidget);
@@ -377,4 +428,335 @@ void main() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
+
+  testWidgets(
+    'cuando se comen todos los fantasmas se retira la fruta activa y no salen más en ese nivel',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      GameMap.loadLevel(1);
+      // Colocamos una fruta activa sobre un punto amarillo en (13, 7).
+      GameMap.layout[7][13] = 3;
+      final mapSnapshot = GameMap.captureSnapshot();
+
+      // Dos fantasmas ya comidos y el último asustado justo delante de Pac-Man.
+      final g1 = Ghost(startX: 6, startY: 3, color: kGhostColors[0], chaser: true)
+        ..eatenThisLevel = true;
+      final g2 = Ghost(startX: 8, startY: 3, color: kGhostColors[1])
+        ..eatenThisLevel = true;
+      final g3 = Ghost(startX: 7, startY: 7, color: kGhostColors[2])
+        ..x = 2.0
+        ..y = 1.0
+        ..direction = 'left'
+        ..mode = GhostMode.frightened;
+
+      final saved = SavedGameState(
+        level: 1,
+        pacmanX: 1.0,
+        pacmanY: 1.0,
+        direction: 'right',
+        nextDirection: 'right',
+        facingAngle: 0,
+        mouthOpenness: 0.15,
+        mouthPhase: 0,
+        score: 400,
+        lives: 3,
+        frightenedMsRemaining: 5000,
+        frightenedMaxMs: 6000,
+        superPowerActive: false,
+        rainbowMs: 0,
+        invulnerableMsRemaining: 0,
+        countdownMsRemaining: 0,
+        ghostComboCount: 2,
+        quizStreak: 2,
+        paused: false,
+        readyPauseMsRemaining: 0,
+        dying: false,
+        dyingMs: 0,
+        fruitX: 13,
+        fruitY: 7,
+        fruitActiveMsRemaining: 6000,
+        fruitSpawnCountdownMs: 0,
+        fruitOnEmptyCell: false,
+        pacmanTeleportCooldownMs: 0,
+        mapSnapshot: mapSnapshot,
+        ghosts: [
+          GhostSnapshot.fromGhost(g1),
+          GhostSnapshot.fromGhost(g2),
+          GhostSnapshot.fromGhost(g3),
+        ],
+        ghostProjectiles: const [],
+      );
+
+      await tester.pumpWidget(MaterialApp(home: GameScreen(savedState: saved)));
+      await tester.pump();
+      expect(find.text('2/3'), findsOneWidget);
+
+      // Avanzamos cuenta regresiva (1.65s) + movimiento para comer al último fantasma.
+      for (int i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+
+      // Todos los fantasmas fueron comidos y la fruta activa volvió a ser punto amarillo.
+      expect(find.text('3/3'), findsOneWidget);
+      expect(GameMap.layout[7][13], 2);
+
+      // Simulamos más de 12 segundos adicionales con puntos amarillos restantes:
+      // no debe volver a aparecer ninguna fruta (celda 3) en este nivel.
+      for (int i = 0; i < 280; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+
+      expect(GameMap.countRemainingPellets(), greaterThan(0));
+      final hasAnyFruit = GameMap.layout.expand((row) => row).contains(3);
+      expect(hasAnyFruit, isFalse);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'el aviso horizontal funciona en vertical, permite volver al menú sin crear partida guardada y rotar',
+    (tester) async {
+      await AppSettings.save(newControlMode: ControlMode.swipe);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      await tester.tap(find.text('JUGAR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        find.text(
+          'Por favor girar el teléfono horizontal para una mejor experiencia',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Empezar'), findsOneWidget);
+      expect(find.text('Gira el dispositivo y pulsa Empezar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Si vuelve al menú sin haber pulsado Empezar, no guarda una partida falsa.
+      await tester.tap(find.text('Volver al menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('JUGAR'), findsOneWidget);
+      expect(find.text('CONTINUAR'), findsNothing);
+      expect(SavedGameStorage.hasSavedGame, isFalse);
+      expect(tester.takeException(), isNull);
+
+      AppSettings.resetForTest();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'en Game Over el botón Menú limpia la partida guardada y vuelve a mostrar JUGAR',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      GameMap.loadLevel(1);
+      final mapSnapshot = GameMap.captureSnapshot();
+
+      // 1 vida restante y un fantasma normal justo al lado de Pac-Man.
+      final lethalGhost = Ghost(
+        startX: 2,
+        startY: 1,
+        color: kGhostColors[0],
+        chaser: true,
+      )
+        ..x = 1.6
+        ..y = 1.0
+        ..direction = 'left';
+
+      final saved = SavedGameState(
+        level: 2,
+        pacmanX: 1.0,
+        pacmanY: 1.0,
+        direction: 'right',
+        nextDirection: 'right',
+        facingAngle: 0,
+        mouthOpenness: 0.15,
+        mouthPhase: 0,
+        score: 650,
+        lives: 1,
+        frightenedMsRemaining: 0,
+        frightenedMaxMs: 6000,
+        superPowerActive: false,
+        rainbowMs: 0,
+        invulnerableMsRemaining: 0,
+        countdownMsRemaining: 0,
+        ghostComboCount: 0,
+        quizStreak: 0,
+        paused: false,
+        readyPauseMsRemaining: 0,
+        dying: false,
+        dyingMs: 0,
+        fruitX: null,
+        fruitY: null,
+        fruitActiveMsRemaining: 0,
+        fruitSpawnCountdownMs: 5000,
+        fruitOnEmptyCell: false,
+        pacmanTeleportCooldownMs: 0,
+        mapSnapshot: mapSnapshot,
+        ghosts: [GhostSnapshot.fromGhost(lethalGhost)],
+        ghostProjectiles: const [],
+      );
+
+      await SavedGameStorage.save(saved);
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('CONTINUAR'), findsOneWidget);
+      await tester.tap(find.text('CONTINUAR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Esperamos cuenta regresiva + colisión + animación de muerte (1.1s).
+      for (int i = 0; i < 95; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+
+      expect(find.text('¡Game Over!'), findsOneWidget);
+      expect(SavedGameStorage.hasSavedGame, isFalse);
+
+      await tester.tap(find.text('Menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('JUGAR'), findsOneWidget);
+      expect(find.text('CONTINUAR'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'al pasar al siguiente nivel vuelven a aparecer frutas normalmente',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      GameMap.loadLevel(1);
+      // Dejamos solo un punto amarillo justo delante de Pac-Man en (2, 1).
+      for (int y = 0; y < kMapHeight; y++) {
+        for (int x = 0; x < kMapWidth; x++) {
+          if (GameMap.layout[y][x] == 2) {
+            GameMap.layout[y][x] = 0;
+          }
+        }
+      }
+      GameMap.layout[1][2] = 2;
+      final mapSnapshot = GameMap.captureSnapshot();
+
+      final eatenGhosts = [
+        GhostSnapshot.fromGhost(
+          Ghost(startX: 6, startY: 3, color: kGhostColors[0], chaser: true)
+            ..eatenThisLevel = true,
+        ),
+        GhostSnapshot.fromGhost(
+          Ghost(startX: 8, startY: 3, color: kGhostColors[1])
+            ..eatenThisLevel = true,
+        ),
+        GhostSnapshot.fromGhost(
+          Ghost(startX: 7, startY: 7, color: kGhostColors[2])
+            ..eatenThisLevel = true,
+        ),
+      ];
+
+      final saved = SavedGameState(
+        level: 1,
+        pacmanX: 1.0,
+        pacmanY: 1.0,
+        direction: 'right',
+        nextDirection: 'right',
+        facingAngle: 0,
+        mouthOpenness: 0.15,
+        mouthPhase: 0,
+        score: 700,
+        lives: 3,
+        frightenedMsRemaining: 0,
+        frightenedMaxMs: 6000,
+        superPowerActive: false,
+        rainbowMs: 0,
+        invulnerableMsRemaining: 0,
+        countdownMsRemaining: 0,
+        ghostComboCount: 0,
+        quizStreak: 0,
+        paused: false,
+        readyPauseMsRemaining: 0,
+        dying: false,
+        dyingMs: 0,
+        fruitX: null,
+        fruitY: null,
+        fruitActiveMsRemaining: 0,
+        fruitSpawnCountdownMs: 500,
+        fruitOnEmptyCell: false,
+        pacmanTeleportCooldownMs: 0,
+        mapSnapshot: mapSnapshot,
+        ghosts: eatenGhosts,
+        ghostProjectiles: const [],
+      );
+
+      await tester.pumpWidget(MaterialApp(home: GameScreen(savedState: saved)));
+      await tester.pump();
+
+      // Pac-Man come el último punto amarillo y completa el nivel 1.
+      for (int i = 0; i < 65; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+      expect(find.text('¡Nivel 1 completado!'), findsOneWidget);
+
+      await tester.tap(find.text('Siguiente nivel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Si apareció el reto bonus aleatorio entre niveles, lo respondemos.
+      if (find.text('A').evaluate().isNotEmpty) {
+        await tester.tap(find.text('A'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final continueBtn = find.byWidgetPredicate(
+          (w) => w is ElevatedButton,
+        );
+        await tester.ensureVisible(continueBtn.last);
+        await tester.tap(continueBtn.last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      expect(find.text('NIVEL 2'), findsWidgets);
+      expect(find.text('0/3'), findsOneWidget);
+
+      // Avanzamos cuenta regresiva (1.65s) + kFruitFirstDelayMs (3s) + margen
+      // verificando en cada frame que aparezca la fruta del nivel 2.
+      bool sawFruitInLevel2 = false;
+      for (int i = 0; i < 160; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+        if (GameMap.layout.expand((row) => row).contains(3) ||
+            find.text('RETO DE FRUTA • PODER').evaluate().isNotEmpty) {
+          sawFruitInLevel2 = true;
+          break;
+        }
+      }
+
+      expect(sawFruitInLevel2, isTrue);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
 }
