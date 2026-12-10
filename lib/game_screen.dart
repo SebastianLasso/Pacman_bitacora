@@ -27,6 +27,7 @@ import 'multiplayer_screen.dart';
 import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
 import 'score_display.dart';
+import 'session_leaderboard.dart';
 import 'settings_dialog.dart';
 import 'skills_progress_storage.dart';
 import 'sound_manager.dart';
@@ -59,6 +60,27 @@ class _GameScreenState extends State<GameScreen>
   bool get _isTurnMode => widget.turnPlayerName != null;
   int _turnGhostsCaught = 0;
   int _turnCorrectQuizzes = 0;
+  final Map<LifeSkill, int> _sessionSkillCorrect = {};
+
+  LifeSkill? get _topSessionSkill {
+    LifeSkill? best;
+    int bestCount = 0;
+    for (final entry in _sessionSkillCorrect.entries) {
+      if (entry.value > bestCount) {
+        bestCount = entry.value;
+        best = entry.key;
+      }
+    }
+    if (best != null) return best;
+    for (final s in LifeSkill.values) {
+      final c = SkillsProgressStorage.correctFor(s);
+      if (c > bestCount) {
+        bestCount = c;
+        best = s;
+      }
+    }
+    return best;
+  }
 
   double pacmanX = GameMap.pacmanStart[0];
   double pacmanY = GameMap.pacmanStart[1];
@@ -465,6 +487,7 @@ class _GameScreenState extends State<GameScreen>
       lives = widget.turnStartingLives ?? kStartingLives;
       _turnGhostsCaught = 0;
       _turnCorrectQuizzes = 0;
+      _sessionSkillCorrect.clear();
       frightenedMsRemaining = 0;
       _frightenedMaxMs = _frightenedDurationMs;
       superPowerActive = false;
@@ -572,6 +595,8 @@ class _GameScreenState extends State<GameScreen>
     if (correct) {
       quizStreak += 1;
       _turnCorrectQuizzes += 1;
+      _sessionSkillCorrect[question.skill] =
+          (_sessionSkillCorrect[question.skill] ?? 0) + 1;
       if (needsLife) {
         lives += 1;
         bonusMessage = '+1 ❤️ VIDA';
@@ -688,12 +713,12 @@ class _GameScreenState extends State<GameScreen>
       giftY = null;
       giftActiveMsRemaining = 0;
       giftSpawnCountdownMs = 18000;
-      SoundManager.instance.playRewardUnlock();
       HapticsManager.medium();
 
       final applyFreeze = _nextGiftIsFreeze || hasChristmasShield;
       _nextGiftIsFreeze = !applyFreeze;
       if (applyFreeze) {
+        SoundManager.instance.playFreezeGift();
         freezeGhostsMsRemaining = 3200;
         _spawnBurst(
           gx,
@@ -713,6 +738,7 @@ class _GameScreenState extends State<GameScreen>
           lifeMs: 1000,
         );
       } else {
+        SoundManager.instance.playShieldGift();
         hasChristmasShield = true;
         _spawnBurst(
           gx,
@@ -1125,6 +1151,8 @@ class _GameScreenState extends State<GameScreen>
       if (correct) {
         quizStreak += 1;
         _turnCorrectQuizzes += 1;
+        _sessionSkillCorrect[question.skill] =
+            (_sessionSkillCorrect[question.skill] ?? 0) + 1;
         final streakBonus = quizStreak >= 2
             ? min(100, (quizStreak - 1) * 25)
             : 0;
@@ -1779,16 +1807,28 @@ class _GameScreenState extends State<GameScreen>
         highScore = score;
         unawaited(HighScoreStorage.saveIfHigher(score));
       }
+      final rank = SessionLeaderboard.record(
+        playerName: AppSettings.playerName.isNotEmpty
+            ? AppSettings.playerName
+            : 'Jugador',
+        score: score,
+        levelReached: level,
+        correctQuizzes: _turnCorrectQuizzes,
+        modeLabel: 'Arcade',
+      );
       showLoseDialog(
         context,
         score,
         resetGame,
         highScore: highScore,
         isNewRecord: isNewRecord,
+        topSkill: _topSessionSkill,
+        leaderboardRank: rank,
         onMenu: () => _returnToMenu(saveProgress: false),
         onDiploma: () => unawaited(
           showLifeSkillsDiplomaDialog(context, currentScore: score),
         ),
+        onLeaderboard: () => unawaited(showLeaderboardDialog(context)),
       );
       return;
     }

@@ -208,6 +208,20 @@ class SoundManager {
     volume: 0.38,
   );
 
+  /// Sonido cristalino brillante al recoger el Regalo de Hielo (❄️).
+  late final Uint8List _freezeGiftWav = _buildMelodyWav(
+    notesHz: [1319, 1047, 1568, 2093],
+    noteMs: 65,
+    volume: 0.34,
+  );
+
+  /// Acorde mágico protector al recoger el Regalo de Escudo Navideño (🛡️).
+  late final Uint8List _shieldGiftWav = _buildMelodyWav(
+    notesHz: [392, 523, 659, 784, 1047],
+    noteMs: 65,
+    volume: 0.36,
+  );
+
   Uint8List _getMusicTrackBytes(int trackIndex) {
     final normalized = trackIndex % _trackTitles.length;
     return _cachedMusicTracks.putIfAbsent(normalized, () {
@@ -480,6 +494,10 @@ class SoundManager {
   void playMissionComplete() => _play(_missionCompleteWav, isChomp: false);
 
   void playRewardUnlock() => _play(_rewardUnlockWav, isChomp: false);
+
+  void playFreezeGift() => _play(_freezeGiftWav, isChomp: false);
+
+  void playShieldGift() => _play(_shieldGiftWav, isChomp: false);
 
   // -------------------------------------------------------------------
   // Generador PCM WAV (16-bit mono, 22050 Hz)

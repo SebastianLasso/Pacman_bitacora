@@ -4,6 +4,7 @@ import 'app_settings.dart';
 import 'confetti_overlay.dart';
 import 'game_screen.dart';
 import 'haptics_manager.dart';
+import 'session_leaderboard.dart';
 
 /// Resultado de un turno individual en el modo Reto por Turnos (2 a 4 jugadores).
 class TurnResult {
@@ -91,6 +92,13 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
           correctQuizzes: 0,
         );
 
+    SessionLeaderboard.record(
+      playerName: recorded.playerName,
+      score: recorded.score,
+      levelReached: recorded.levelReached,
+      correctQuizzes: recorded.correctQuizzes,
+      modeLabel: 'Turnos',
+    );
     setState(() {
       _results.add(recorded);
       if (_currentTurnIndex + 1 < _playerCount) {

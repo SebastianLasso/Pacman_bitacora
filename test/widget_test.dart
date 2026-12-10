@@ -12,10 +12,12 @@ import 'package:Pacman_peage/high_score_storage.dart';
 import 'package:Pacman_peage/level_complete_dialog.dart';
 import 'package:Pacman_peage/life_skill_dialog.dart';
 import 'package:Pacman_peage/life_skills_bank.dart';
+import 'package:Pacman_peage/lose_dialog.dart';
 import 'package:Pacman_peage/main.dart';
 import 'package:Pacman_peage/missions_manager.dart';
 import 'package:Pacman_peage/pacman_customization.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
+import 'package:Pacman_peage/session_leaderboard.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
 import 'package:Pacman_peage/sound_manager.dart';
 
@@ -29,6 +31,7 @@ void main() {
     PacmanCustomization.resetAll();
     MissionsManager.resetAll();
     SessionStats.resetAll();
+    SessionLeaderboard.resetAll();
     SoundManager.instance.stopBackgroundMusic();
   });
   testWidgets('el menú presenta el botón para iniciar', (tester) async {
@@ -1350,6 +1353,97 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('AUTOR Y DESARROLLADOR'), findsNothing);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'Reto Relámpago completa 5 preguntas contra reloj, registra Top 5 y Game Over muestra Tu fortaleza hoy sin desbordes',
+    (tester) async {
+      await AppSettings.save(
+        newPlayerName: 'Valeria',
+        newLargeText: true,
+        newShowTutorialOnStart: false,
+      );
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Reto Relámpago ⚡'));
+      await tester.tap(find.text('Reto Relámpago ⚡'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Reto 1/5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      for (int i = 0; i < 5; i++) {
+        await tester.ensureVisible(find.text('A'));
+        await tester.tap(find.text('A'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final nextLabel = i < 4 ? 'Siguiente reto' : 'Ver resultados ⚡';
+        await tester.ensureVisible(find.text(nextLabel));
+        await tester.tap(find.text(nextLabel));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+
+      expect(find.text('Reto Relámpago completado'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Menú'));
+      await tester.tap(find.text('Menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Abrimos la tabla Top 5 desde la esquina superior derecha del menú
+      await tester.tap(find.byTooltip('Top 5 puntajes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Top 5 de la Sesión'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Cerrar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Validamos Game Over con "Tu fortaleza hoy" + puesto Top 5 sin desbordes
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showLoseDialog(
+                  context,
+                  920,
+                  () {},
+                  highScore: 920,
+                  isNewRecord: true,
+                  topSkill: LifeSkill.empatia,
+                  leaderboardRank: 1,
+                  onMenu: () {},
+                  onDiploma: () {},
+                  onLeaderboard: () {},
+                ),
+                child: const Text('Abrir Game Over'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir Game Over'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('🌟 Tu fortaleza hoy: Empatía'), findsOneWidget);
+      expect(find.text('🏅 Puesto #1 en el Top 5 de la sesión'), findsOneWidget);
+      expect(find.text('Top 5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

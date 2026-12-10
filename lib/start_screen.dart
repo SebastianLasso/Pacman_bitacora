@@ -5,11 +5,13 @@ import 'customize_pacman_screen.dart';
 import 'developer_about_dialog.dart';
 import 'game_screen.dart';
 import 'high_score_storage.dart';
+import 'lightning_challenge_screen.dart';
 import 'multiplayer_screen.dart';
 import 'onboarding_screen.dart';
 import 'pacman_avatar_painter.dart';
 import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
+import 'session_leaderboard.dart';
 import 'settings_dialog.dart';
 import 'skills_progress_screen.dart';
 import 'skills_progress_storage.dart';
@@ -98,6 +100,15 @@ class _StartScreenState extends State<StartScreen>
   Future<void> _openMultiplayer() async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (context) => const MultiplayerScreen()),
+    );
+    await _loadHighScore();
+  }
+
+  Future<void> _openLightningChallenge() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const LightningChallengeScreen(),
+      ),
     );
     await _loadHighScore();
   }
@@ -408,48 +419,102 @@ class _StartScreenState extends State<StartScreen>
                     ],
                   ),
                   const SizedBox(height: 7),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 39,
-                    child: OutlinedButton(
-                      onPressed: _openMultiplayer,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        side: BorderSide(
-                          color: Colors.cyanAccent.withAlpha(
-                            highContrast ? 255 : 140,
-                          ),
-                        ),
-                        backgroundColor: highContrast
-                            ? Colors.black
-                            : const Color(0xFF0F1B35),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.groups_rounded,
-                              color: Colors.cyanAccent,
-                              size: 19,
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Reto por Turnos (2-4 Jugadores)',
-                              style: TextStyle(
-                                color: Colors.cyanAccent,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 40,
+                          child: OutlinedButton(
+                            onPressed: _openMultiplayer,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              side: BorderSide(
+                                color: Colors.cyanAccent.withAlpha(
+                                  highContrast ? 255 : 140,
+                                ),
+                              ),
+                              backgroundColor: highContrast
+                                  ? Colors.black
+                                  : const Color(0xFF0F1B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
                               ),
                             ),
-                          ],
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.groups_rounded,
+                                    color: Colors.cyanAccent,
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Reto por Turnos',
+                                    style: TextStyle(
+                                      color: Colors.cyanAccent,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SizedBox(
+                          height: 40,
+                          child: OutlinedButton(
+                            onPressed: _openLightningChallenge,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              side: BorderSide(
+                                color: Colors.orangeAccent.withAlpha(
+                                  highContrast ? 255 : 165,
+                                ),
+                              ),
+                              backgroundColor: highContrast
+                                  ? Colors.black
+                                  : const Color(0xFF0F1B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.bolt_rounded,
+                                    color: Colors.orangeAccent,
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Reto Relámpago ⚡',
+                                    style: TextStyle(
+                                      color: Colors.orangeAccent,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 7),
                   Text(
@@ -589,8 +654,34 @@ class _StartScreenState extends State<StartScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
+                    onPressed: () => showLeaderboardDialog(context),
+                    tooltip: 'Top 5 puntajes',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFF101B35),
+                      side: BorderSide(
+                        color: Colors.amberAccent.withAlpha(125),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.leaderboard_rounded,
+                      color: Colors.amberAccent,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
                     onPressed: _openHowToPlay,
                     tooltip: 'Cómo jugar',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
                     style: IconButton.styleFrom(
                       backgroundColor: const Color(0xFF101B35),
                       side: BorderSide(color: Colors.cyanAccent.withAlpha(110)),
@@ -598,13 +689,18 @@ class _StartScreenState extends State<StartScreen>
                     icon: const Icon(
                       Icons.help_outline_rounded,
                       color: Colors.cyanAccent,
-                      size: 20,
+                      size: 18,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   IconButton(
                     onPressed: _openSettings,
                     tooltip: 'Ajustes',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
                     style: IconButton.styleFrom(
                       backgroundColor: const Color(0xFF101B35),
                       side: BorderSide(color: Colors.yellow.withAlpha(110)),
@@ -612,7 +708,7 @@ class _StartScreenState extends State<StartScreen>
                     icon: const Icon(
                       Icons.tune_rounded,
                       color: Colors.yellow,
-                      size: 20,
+                      size: 18,
                     ),
                   ),
                 ],

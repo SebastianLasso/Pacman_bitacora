@@ -14,6 +14,7 @@ import 'package:Pacman_peage/main.dart';
 import 'package:Pacman_peage/missions_manager.dart';
 import 'package:Pacman_peage/pacman_customization.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
+import 'package:Pacman_peage/session_leaderboard.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
 import 'package:Pacman_peage/sound_manager.dart';
 
@@ -348,6 +349,12 @@ void main() {
     PacmanCustomization.equipColor(PacmanColorSkin.christmasRed);
     PacmanCustomization.equipTheme(MazeTheme.classic);
     MissionsManager.onGhostCaught(comboInPower: 2);
+    SessionLeaderboard.record(
+      playerName: 'Carlos',
+      score: 1250,
+      levelReached: 3,
+      correctQuizzes: 4,
+    );
     GameMap.loadLevel(1);
     await SavedGameStorage.save(
       SavedGameState(
@@ -412,6 +419,7 @@ void main() {
     expect(PacmanCustomization.selectedMask, PacmanMask.none);
     expect(MissionsManager.completedCount, 0);
     expect(SessionStats.totalMissionsCompleted, 0);
+    expect(SessionLeaderboard.entries, isEmpty);
 
     // Recargar desde SharedPreferences tampoco revive valores de la sesión anterior.
     await AppSettings.load();
@@ -596,5 +604,73 @@ void main() {
 
     PacmanCustomization.markRewardsSeen();
     expect(PacmanCustomization.hasUnseenReward, isFalse);
+  });
+
+  test('SessionLeaderboard ordena y conserva estrictamente el Top 5 de la sesión', () {
+    SessionLeaderboard.resetAll();
+    expect(
+      SessionLeaderboard.record(
+        playerName: 'Cero',
+        score: 0,
+        levelReached: 1,
+        correctQuizzes: 0,
+      ),
+      isNull,
+    );
+
+    expect(
+      SessionLeaderboard.record(
+        playerName: 'Ana',
+        score: 400,
+        levelReached: 2,
+        correctQuizzes: 2,
+      ),
+      1,
+    );
+    expect(
+      SessionLeaderboard.record(
+        playerName: 'Luis',
+        score: 950,
+        levelReached: 3,
+        correctQuizzes: 5,
+      ),
+      1,
+    );
+    SessionLeaderboard.record(
+      playerName: 'Sofía',
+      score: 700,
+      levelReached: 2,
+      correctQuizzes: 3,
+      modeLabel: 'Relámpago ⚡',
+    );
+    SessionLeaderboard.record(
+      playerName: 'Mateo',
+      score: 500,
+      levelReached: 2,
+      correctQuizzes: 1,
+    );
+    SessionLeaderboard.record(
+      playerName: 'Camila',
+      score: 600,
+      levelReached: 2,
+      correctQuizzes: 2,
+    );
+    // Sexto puntaje más bajo queda fuera del Top 5.
+    expect(
+      SessionLeaderboard.record(
+        playerName: 'Pedro',
+        score: 200,
+        levelReached: 1,
+        correctQuizzes: 0,
+      ),
+      isNull,
+    );
+
+    expect(SessionLeaderboard.entries.length, 5);
+    expect(SessionLeaderboard.entries.first.playerName, 'Luis');
+    expect(SessionLeaderboard.entries.first.score, 950);
+    expect(SessionLeaderboard.entries.last.playerName, 'Ana');
+    SessionLeaderboard.resetAll();
+    expect(SessionLeaderboard.entries, isEmpty);
   });
 }

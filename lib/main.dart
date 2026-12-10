@@ -9,6 +9,7 @@ import 'missions_manager.dart';
 import 'onboarding_screen.dart';
 import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
+import 'session_leaderboard.dart';
 import 'skills_progress_storage.dart';
 import 'sound_manager.dart';
 import 'start_screen.dart';
@@ -19,6 +20,7 @@ Future<void> resetSessionStateOnLaunch() async {
   PacmanCustomization.resetAll();
   MissionsManager.resetAll();
   SessionStats.resetAll();
+  SessionLeaderboard.resetAll();
   SoundManager.instance.stopBackgroundMusic();
   await Future.wait([
     AppSettings.resetAll(),

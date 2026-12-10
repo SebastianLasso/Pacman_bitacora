@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'life_skills_bank.dart';
 
 void showLoseDialog(
   BuildContext context,
@@ -8,8 +9,11 @@ void showLoseDialog(
   VoidCallback onRetry, {
   int highScore = 0,
   bool isNewRecord = false,
+  LifeSkill? topSkill,
+  int? leaderboardRank,
   VoidCallback? onMenu,
   VoidCallback? onDiploma,
+  VoidCallback? onLeaderboard,
 }) {
   final name = AppSettings.playerName;
   final highContrast = AppSettings.highContrast;
@@ -127,38 +131,176 @@ void showLoseDialog(
                                 ),
                               ),
                             ],
+                            if (leaderboardRank != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '🏅 Puesto #$leaderboardRank en el Top 5 de la sesión',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      if (onDiploma != null) ...[
-                        SizedBox(
-                          height: 40,
-                          child: OutlinedButton.icon(
-                            onPressed: onDiploma,
-                            icon: const Icon(
-                              Icons.workspace_premium_rounded,
-                              color: Colors.amberAccent,
-                              size: 18,
+                      if (topSkill != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: topSkill.color.withAlpha(
+                              highContrast ? 38 : 24,
                             ),
-                            label: const Text(
-                              'Ver Diploma y Logros',
-                              style: TextStyle(
-                                color: Colors.amberAccent,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(
-                                color: Colors.amberAccent.withAlpha(180),
-                              ),
-                              backgroundColor: Colors.amberAccent.withAlpha(20),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: topSkill.color.withAlpha(
+                                highContrast ? 255 : 165,
                               ),
                             ),
                           ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                topSkill.icon,
+                                color: topSkill.color,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '🌟 Tu fortaleza hoy: ${topSkill.label}',
+                                      style: TextStyle(
+                                        color: topSkill.color,
+                                        fontSize: 12.2,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      topSkill.meaning,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: highContrast
+                                            ? Colors.white
+                                            : Colors.white70,
+                                        fontSize: 11,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (onDiploma != null || onLeaderboard != null) ...[
+                        Row(
+                          children: [
+                            if (onDiploma != null)
+                              Expanded(
+                                flex: 2,
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    onPressed: onDiploma,
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      side: BorderSide(
+                                        color: Colors.amberAccent.withAlpha(180),
+                                      ),
+                                      backgroundColor:
+                                          Colors.amberAccent.withAlpha(20),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.workspace_premium_rounded,
+                                            color: Colors.amberAccent,
+                                            size: 17,
+                                          ),
+                                          SizedBox(width: 5),
+                                          Text(
+                                            'Ver Diploma y Logros',
+                                            style: TextStyle(
+                                              color: Colors.amberAccent,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (onDiploma != null && onLeaderboard != null)
+                              const SizedBox(width: 8),
+                            if (onLeaderboard != null)
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    onPressed: onLeaderboard,
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      side: BorderSide(
+                                        color: Colors.cyanAccent.withAlpha(180),
+                                      ),
+                                      backgroundColor:
+                                          Colors.cyanAccent.withAlpha(20),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.leaderboard_rounded,
+                                            color: Colors.cyanAccent,
+                                            size: 16,
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Top 5',
+                                            style: TextStyle(
+                                              color: Colors.cyanAccent,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 10),
                       ],
