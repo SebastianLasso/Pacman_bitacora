@@ -540,4 +540,61 @@ void main() {
     expect(SoundManager.instance.currentTrackTitle, 'Cascabeles');
     SoundManager.instance.resetMusicState();
   });
+
+  test('los fantasmas tienen 4 personalidades, se congelan y sus ojos regresan a base al ser comidos', () {
+    GameMap.loadLevel(1);
+
+    final ambusher = Ghost(
+      startX: 6,
+      startY: 3,
+      color: Colors.pinkAccent,
+      personality: GhostPersonality.ambusher,
+    )
+      ..x = 10
+      ..y = 3;
+
+    // Serialización conserva la personalidad arcade.
+    final snap = GhostSnapshot.fromGhost(ambusher);
+    final restored = GhostSnapshot.fromJson(snap.toJson())!;
+    expect(restored.personality, GhostPersonality.ambusher);
+    expect(restored.chaser, isFalse);
+
+    // Congelado no se mueve.
+    ambusher.update(0.25, 1, 1, frozen: true);
+    expect(ambusher.x, 10);
+    expect(ambusher.y, 3);
+
+    // Al ser comido, sus ojos regresan suavemente hacia su base (6, 3).
+    ambusher.defeat();
+    expect(ambusher.isAlive, isFalse);
+    expect(ambusher.returningToBase, isTrue);
+    expect(ambusher.x, 10);
+
+    ambusher.update(0.2, 1, 1);
+    expect(ambusher.x, lessThan(10));
+    expect(ambusher.x, greaterThan(6));
+
+    // Tras avanzar lo suficiente llega a la base y termina el retorno.
+    for (int i = 0; i < 15; i++) {
+      ambusher.update(0.1, 1, 1);
+    }
+    expect(ambusher.returningToBase, isFalse);
+    expect(ambusher.x, closeTo(6, 0.01));
+    expect(ambusher.y, closeTo(3, 0.01));
+  });
+
+  test('PacmanCustomization marca premios nuevos sin ver y los limpia al abrir el taller', () async {
+    SharedPreferences.setMockInitialValues({});
+    await SkillsProgressStorage.resetAll();
+    PacmanCustomization.resetAll();
+    expect(PacmanCustomization.hasUnseenReward, isFalse);
+
+    await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+    final rewards = PacmanCustomization.collectNewlyUnlockedRewards();
+    expect(rewards, isNotEmpty);
+    expect(PacmanCustomization.hasUnseenReward, isTrue);
+
+    PacmanCustomization.markRewardsSeen();
+    expect(PacmanCustomization.hasUnseenReward, isFalse);
+  });
 }

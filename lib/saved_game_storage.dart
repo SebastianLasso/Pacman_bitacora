@@ -15,6 +15,7 @@ class GhostSnapshot {
   final String direction;
   final int colorArgb;
   final bool chaser;
+  final GhostPersonality personality;
   final GhostMode mode;
   final bool eatenThisLevel;
   final int weaponMsRemaining;
@@ -29,6 +30,7 @@ class GhostSnapshot {
     required this.direction,
     required this.colorArgb,
     required this.chaser,
+    this.personality = GhostPersonality.flanker,
     required this.mode,
     required this.eatenThisLevel,
     required this.weaponMsRemaining,
@@ -45,6 +47,7 @@ class GhostSnapshot {
       direction: ghost.direction,
       colorArgb: ghost.color.toARGB32(),
       chaser: ghost.chaser,
+      personality: ghost.personality,
       mode: ghost.mode,
       eatenThisLevel: ghost.eatenThisLevel,
       weaponMsRemaining: ghost.weaponMsRemaining,
@@ -63,6 +66,7 @@ class GhostSnapshot {
         color: Color(colorArgb),
         direction: direction,
         chaser: chaser,
+        personality: personality,
       )
       ..x = x
       ..y = y
@@ -83,6 +87,7 @@ class GhostSnapshot {
     'direction': direction,
     'colorArgb': colorArgb,
     'chaser': chaser,
+    'personality': personality.index,
     'mode': mode.index,
     'eatenThisLevel': eatenThisLevel,
     'weaponMsRemaining': weaponMsRemaining,
@@ -109,6 +114,14 @@ class GhostSnapshot {
     final mode = (modeIdx >= 0 && modeIdx < GhostMode.values.length)
         ? GhostMode.values[modeIdx]
         : GhostMode.normal;
+    final chaser = json['chaser'] as bool? ?? false;
+    final persIdx = (json['personality'] as num?)?.toInt();
+    final personality =
+        (persIdx != null &&
+            persIdx >= 0 &&
+            persIdx < GhostPersonality.values.length)
+        ? GhostPersonality.values[persIdx]
+        : (chaser ? GhostPersonality.chaser : GhostPersonality.flanker);
     return GhostSnapshot(
       x: x,
       y: y,
@@ -116,7 +129,8 @@ class GhostSnapshot {
       startY: startY,
       direction: direction,
       colorArgb: colorArgb,
-      chaser: json['chaser'] as bool? ?? false,
+      chaser: chaser,
+      personality: personality,
       mode: mode,
       eatenThisLevel: json['eatenThisLevel'] as bool? ?? false,
       weaponMsRemaining: (json['weaponMsRemaining'] as num?)?.toInt() ?? 0,

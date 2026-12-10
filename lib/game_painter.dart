@@ -27,6 +27,12 @@ class GameRenderData {
   bool highContrast = false;
   int level = 1;
   int fruitMsRemaining = 0;
+  int? giftX;
+  int? giftY;
+  int giftMsRemaining = 0;
+  int freezeGhostsMsRemaining = 0;
+  bool hasChristmasShield = false;
+  List<Offset> pacmanTrail = const [];
   List<Particle> particles = const [];
   List<FloatingText> floatingTexts = const [];
 }
@@ -170,14 +176,123 @@ class GamePainter extends CustomPainter {
       }
     }
 
+    // Regalo navideño sorpresa (🎁) encima de su celda si está activo
+    if (data.giftX != null && data.giftY != null) {
+      final flashing =
+          data.giftMsRemaining > 0 &&
+          data.giftMsRemaining < 2000 &&
+          (data.giftMsRemaining ~/ 140) % 2 == 0;
+      if (!flashing) {
+        final giftCenter = Offset(
+          (data.giftX! + 0.5) * cellWidth,
+          (data.giftY! + 0.5) * cellHeight,
+        );
+        _drawChristmasGift(canvas, giftCenter, cellWidth, cellHeight, nowMs);
+      }
+    }
+
     // Durante la animación de muerte los fantasmas se ocultan.
     if (dyingProgress == 0) {
-      _drawGhosts(canvas, cellWidth, cellHeight);
+      _drawGhosts(canvas, cellWidth, cellHeight, nowMs);
     }
     _drawGhostProjectiles(canvas, cellWidth, cellHeight);
-    _drawPacman(canvas, cellWidth, cellHeight);
+    _drawPacmanTrail(canvas, cellWidth, cellHeight);
+    _drawPacman(canvas, cellWidth, cellHeight, nowMs);
     _drawParticles(canvas, cellWidth, cellHeight);
     _drawFloatingTexts(canvas, cellWidth, cellHeight);
+  }
+
+  void _drawChristmasGift(
+    Canvas canvas,
+    Offset center,
+    double cellWidth,
+    double cellHeight,
+    int nowMs,
+  ) {
+    final bob = sin(nowMs / 240.0) * cellHeight * 0.05;
+    final c = Offset(center.dx, center.dy + bob);
+    final boxW = cellWidth * 0.54;
+    final boxH = cellHeight * 0.50;
+
+    // Resplandor dorado navideño
+    canvas.drawCircle(
+      c,
+      boxW * 0.72,
+      Paint()
+        ..color = Colors.amberAccent.withAlpha(75)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+
+    final boxRect = Rect.fromCenter(center: c, width: boxW, height: boxH);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(boxRect, Radius.circular(boxW * 0.14)),
+      Paint()..color = const Color(0xFFE53935),
+    );
+
+    // Cinta dorada vertical y horizontal
+    final ribbon = Paint()..color = const Color(0xFFFFD740);
+    canvas.drawRect(
+      Rect.fromCenter(center: c, width: boxW * 0.22, height: boxH),
+      ribbon,
+    );
+    canvas.drawRect(
+      Rect.fromCenter(center: c, width: boxW, height: boxH * 0.22),
+      ribbon,
+    );
+
+    // Moño superior
+    final bowY = boxRect.top - boxH * 0.08;
+    canvas.drawCircle(
+      Offset(c.dx - boxW * 0.14, bowY),
+      boxW * 0.13,
+      Paint()
+        ..color = const Color(0xFFFFD740)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    canvas.drawCircle(
+      Offset(c.dx + boxW * 0.14, bowY),
+      boxW * 0.13,
+      Paint()
+        ..color = const Color(0xFFFFD740)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    if (highContrast) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(boxRect, Radius.circular(boxW * 0.14)),
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    }
+  }
+
+  void _drawPacmanTrail(Canvas canvas, double cellWidth, double cellHeight) {
+    if (dyingProgress > 0 || data.pacmanTrail.isEmpty) return;
+    final showTrail = superPowerActive || data.hasChristmasShield;
+    if (!showTrail) return;
+    final baseRadius = min(cellWidth, cellHeight) * 0.36;
+    final total = data.pacmanTrail.length;
+    for (int i = 0; i < total; i++) {
+      final pos = data.pacmanTrail[i];
+      final factor = (i + 1) / (total + 1);
+      final trailColor = superPowerActive
+          ? HSVColor.fromAHSV(
+              1.0,
+              (rainbowMs * 0.35 + i * 38) % 360.0,
+              0.85,
+              1.0,
+            ).toColor()
+          : Colors.greenAccent;
+      canvas.drawCircle(
+        Offset((pos.dx + 0.5) * cellWidth, (pos.dy + 0.5) * cellHeight),
+        baseRadius * (0.45 + 0.45 * factor),
+        Paint()..color = trailColor.withAlpha((110 * factor).round()),
+      );
+    }
   }
 
   void _drawGhostProjectiles(
@@ -346,7 +461,12 @@ class GamePainter extends CustomPainter {
   // Pac-Man personalizado (color, sombrero y máscara)
   // ---------------------------------------------------------------------
 
-  void _drawPacman(Canvas canvas, double cellWidth, double cellHeight) {
+  void _drawPacman(
+    Canvas canvas,
+    double cellWidth,
+    double cellHeight,
+    int nowMs,
+  ) {
     final center = Offset(
       (pacmanX + 0.5) * cellWidth,
       (pacmanY + 0.5) * cellHeight,
@@ -367,6 +487,31 @@ class GamePainter extends CustomPainter {
       dyingProgress: dyingProgress,
       invulnerableMsRemaining: invulnerableMsRemaining,
     );
+
+    // Halo giratorio de Escudo Navideño (regalo sorpresa 🛡️)
+    if (data.hasChristmasShield && dyingProgress == 0) {
+      final spin = nowMs / 350.0;
+      final shieldR = baseRadius * 1.24;
+      canvas.drawCircle(
+        center,
+        shieldR,
+        Paint()
+          ..color = Colors.greenAccent.withAlpha(195)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: shieldR),
+        spin,
+        pi * 0.7,
+        false,
+        Paint()
+          ..color = Colors.amberAccent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -421,13 +566,17 @@ class GamePainter extends CustomPainter {
   // Fantasmas
   // ---------------------------------------------------------------------
 
-  void _drawGhosts(Canvas canvas, double cellWidth, double cellHeight) {
+  void _drawGhosts(
+    Canvas canvas,
+    double cellWidth,
+    double cellHeight,
+    int nowMs,
+  ) {
     // La falda alterna entre dos formas para dar sensación de ondulación.
-    final wavePhase = (DateTime.now().millisecondsSinceEpoch ~/ 160) % 2;
+    final wavePhase = (nowMs ~/ 160) % 2;
+    final frozen = data.freezeGhostsMsRemaining > 0;
 
     for (final ghost in ghosts) {
-      if (!ghost.isAlive) continue;
-
       final rect = Rect.fromLTWH(
         ghost.x * cellWidth,
         ghost.y * cellHeight,
@@ -435,8 +584,39 @@ class GamePainter extends CustomPainter {
         cellHeight,
       );
 
+      // Ojos volando de regreso a la base cuando fue atrapado
+      if (ghost.returningToBase) {
+        canvas.drawCircle(
+          rect.center,
+          cellWidth * 0.24,
+          Paint()
+            ..color = Colors.cyanAccent.withAlpha(70)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+        final eyeWhite = Paint()..color = Colors.white;
+        final eyeLeft = Offset(
+          rect.center.dx - cellWidth * 0.14,
+          rect.center.dy - cellHeight * 0.03,
+        );
+        final eyeRight = Offset(
+          rect.center.dx + cellWidth * 0.14,
+          rect.center.dy - cellHeight * 0.03,
+        );
+        canvas.drawCircle(eyeLeft, cellWidth * 0.10, eyeWhite);
+        canvas.drawCircle(eyeRight, cellWidth * 0.10, eyeWhite);
+        final pupilPaint = Paint()..color = const Color(0xFF0D47A1);
+        final pupilOffset = _pupilOffsetFor(ghost.direction, cellWidth);
+        canvas.drawCircle(eyeLeft + pupilOffset, cellWidth * 0.05, pupilPaint);
+        canvas.drawCircle(eyeRight + pupilOffset, cellWidth * 0.05, pupilPaint);
+        continue;
+      }
+
+      if (!ghost.isAlive) continue;
+
       Color bodyColor = ghost.color;
-      if (ghost.mode == GhostMode.frightened) {
+      if (frozen && ghost.mode != GhostMode.frightened) {
+        bodyColor = const Color(0xFF80D8FF);
+      } else if (ghost.mode == GhostMode.frightened) {
         final flashing =
             frightenedMsRemaining < kFrightenedFlashStartMs &&
             (frightenedMsRemaining ~/ 200) % 2 == 0;
@@ -529,6 +709,20 @@ class GamePainter extends CustomPainter {
           canvas,
           Offset(rect.center.dx, top),
           radius * 0.86,
+        );
+      }
+
+      // Escarcha cristalina cuando están congelados por el Regalo ❄️
+      if (frozen) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            rect.deflate(cellWidth * 0.05),
+            Radius.circular(cellWidth * 0.2),
+          ),
+          Paint()
+            ..color = Colors.cyanAccent.withAlpha(185)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8,
         );
       }
     }

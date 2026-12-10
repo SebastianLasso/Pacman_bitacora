@@ -7,6 +7,14 @@ import 'game_map.dart';
 
 enum GhostMode { normal, frightened }
 
+/// Personalidad arcade de cada fantasma navideño.
+enum GhostPersonality {
+  chaser, // Rojo: persigue directamente a Pac-Man
+  ambusher, // Rosa: apunta 3 celdas delante para emboscar
+  flanker, // Cian: flanquea por los costados para rodearte
+  shy, // Naranja: persigue de lejos pero se desvía al estar muy cerca
+}
+
 class Ghost {
   double x;
   double y;
@@ -14,11 +22,10 @@ class Ghost {
   final Color color;
   final double startX;
   final double startY;
+  final GhostPersonality personality;
 
-  /// Si es true, este fantasma persigue activamente a Pac-Man.
-  /// Si es false, se mueve de forma semi-aleatoria (con cierta probabilidad
-  /// de acercarse), lo que da variedad al comportamiento del grupo.
-  final bool chaser;
+  /// Compatibilidad: indica si este fantasma es el perseguidor directo.
+  bool get chaser => personality == GhostPersonality.chaser;
 
   GhostMode mode = GhostMode.normal;
 
@@ -27,7 +34,11 @@ class Ghost {
   /// comerse a todos los fantasmas al menos una vez).
   bool eatenThisLevel = false;
 
-  /// Un fantasma comido desaparece y no vuelve hasta que termina el nivel.
+  /// Cuando Pac-Man lo atrapa, sus ojitos regresan volando a su base antes de
+  /// desaparecer del todo hasta el próximo nivel.
+  bool returningToBase = false;
+
+  /// Un fantasma comido ya no representa peligro hasta que termina el nivel.
   bool get isAlive => !eatenThisLevel;
 
   /// Velocidades (celdas por segundo), configurables desde afuera según
@@ -62,12 +73,14 @@ class Ghost {
     required this.startY,
     required this.color,
     this.direction = 'up',
-    this.chaser = false,
-  }) : x = startX,
+    bool chaser = false,
+    GhostPersonality? personality,
+  }) : personality =
+           personality ??
+           (chaser ? GhostPersonality.chaser : GhostPersonality.flanker),
+       x = startX,
        y = startY;
 
-  /// Reaparece en su punto de origen. No borra `eatenThisLevel`: perder una
-  /// vida no debe hacerte perder el progreso de fantasmas ya atrapados.
   /// Devuelve al fantasma a su punto de origen (por ejemplo, después de que
   /// Pac-Man pierde una vida). No lo "revive": si ya fue comido en este
   /// nivel, sigue eliminado.
@@ -76,17 +89,16 @@ class Ghost {
     y = startY;
     direction = 'up';
     mode = GhostMode.normal;
+    returningToBase = false;
     teleportCooldownMs = 0;
     weaponMsRemaining = 0;
     shotCooldownMs = 0;
   }
 
-  /// Pac-Man se comió al fantasma: queda eliminado hasta que termine el nivel.
+  /// Pac-Man se comió al fantasma: queda eliminado y sus ojos regresan a base.
   void defeat() {
     eatenThisLevel = true;
-    x = startX;
-    y = startY;
-    direction = 'up';
+    returningToBase = true;
     mode = GhostMode.normal;
     weaponMsRemaining = 0;
     shotCooldownMs = 0;
@@ -109,20 +121,79 @@ class Ghost {
     return dirs;
   }
 
+  List<double> _targetForPersonality(
+    double pacmanX,
+    double pacmanY,
+    String pacmanDirection,
+  ) {
+    final pDelta = _deltas[pacmanDirection] ?? const [1, 0];
+    switch (personality) {
+      case GhostPersonality.chaser:
+        return [pacmanX, pacmanY];
+      case GhostPersonality.ambusher:
+        // Apunta 3 celdas por delante de Pac-Man para cortarle la salida.
+        return [
+          (pacmanX + pDelta[0] * 3).clamp(1.0, kMapWidth - 2.0),
+          (pacmanY + pDelta[1] * 3).clamp(1.0, kMapHeight - 2.0),
+        ];
+      case GhostPersonality.flanker:
+        // Apunta en diagonal lateral para rodear junto al perseguidor.
+        return [
+          (pacmanX + pDelta[0] * 2 - pDelta[1] * 2).clamp(1.0, kMapWidth - 2.0),
+          (pacmanY + pDelta[1] * 2 + pDelta[0] * 2).clamp(
+            1.0,
+            kMapHeight - 2.0,
+          ),
+        ];
+      case GhostPersonality.shy:
+        // Si está lejos persigue; si se acerca demasiado se desvía a su base.
+        final dx = x - pacmanX;
+        final dy = y - pacmanY;
+        if (dx * dx + dy * dy > 18.0) {
+          return [pacmanX, pacmanY];
+        }
+        return [startX, startY];
+    }
+  }
+
   String _chooseDirection(
     List<String> options,
     double pacmanX,
     double pacmanY,
+    String pacmanDirection,
   ) {
     if (mode == GhostMode.frightened) {
+      // Asustados intentan alejarse de Pac-Man la mayoría del tiempo.
+      if (_rand.nextDouble() < 0.65) {
+        String farthest = options.first;
+        double maxDist = -1;
+        for (final d in options) {
+          final delta = _deltas[d]!;
+          final nx = x.round() + delta[0];
+          final ny = y.round() + delta[1];
+          final dist =
+              (nx - pacmanX) * (nx - pacmanX) + (ny - pacmanY) * (ny - pacmanY);
+          if (dist > maxDist) {
+            maxDist = dist;
+            farthest = d;
+          }
+        }
+        return farthest;
+      }
       return options[_rand.nextInt(options.length)];
     }
 
-    final shouldChase = chaser || _rand.nextDouble() < 0.35;
-    if (!shouldChase) {
+    final tacticalChance = switch (personality) {
+      GhostPersonality.chaser => 0.92,
+      GhostPersonality.ambusher => 0.82,
+      GhostPersonality.flanker => 0.72,
+      GhostPersonality.shy => 0.76,
+    };
+    if (_rand.nextDouble() > tacticalChance) {
       return options[_rand.nextInt(options.length)];
     }
 
+    final target = _targetForPersonality(pacmanX, pacmanY, pacmanDirection);
     String best = options.first;
     double bestDist = double.infinity;
     for (final d in options) {
@@ -130,7 +201,8 @@ class Ghost {
       final nx = x.round() + delta[0];
       final ny = y.round() + delta[1];
       final dist =
-          (nx - pacmanX) * (nx - pacmanX) + (ny - pacmanY) * (ny - pacmanY);
+          (nx - target[0]) * (nx - target[0]) +
+          (ny - target[1]) * (ny - target[1]);
       if (dist < bestDist) {
         bestDist = dist;
         best = d;
@@ -140,8 +212,35 @@ class Ghost {
     return best;
   }
 
-  void update(double dt, double pacmanX, double pacmanY) {
-    if (!isAlive) return;
+  void update(
+    double dt,
+    double pacmanX,
+    double pacmanY, {
+    String pacmanDirection = 'right',
+    bool frozen = false,
+  }) {
+    if (returningToBase) {
+      final dx = startX - x;
+      final dy = startY - y;
+      final dist = sqrt(dx * dx + dy * dy);
+      final step = 7.5 * dt;
+      if (dist <= step || dist < 0.12) {
+        x = startX;
+        y = startY;
+        returningToBase = false;
+      } else {
+        x += (dx / dist) * step;
+        y += (dy / dist) * step;
+        if (dx.abs() >= dy.abs()) {
+          direction = dx > 0 ? 'right' : 'left';
+        } else {
+          direction = dy > 0 ? 'down' : 'up';
+        }
+      }
+      return;
+    }
+
+    if (!isAlive || frozen) return;
     if (teleportCooldownMs > 0) {
       teleportCooldownMs = max(0, teleportCooldownMs - (dt * 1000).round());
     }
@@ -174,7 +273,12 @@ class Ghost {
         if (options.isEmpty) {
           return; // rodeado momentáneamente por paredes trampa
         }
-        direction = _chooseDirection(options, pacmanX, pacmanY);
+        direction = _chooseDirection(
+          options,
+          pacmanX,
+          pacmanY,
+          pacmanDirection,
+        );
       }
 
       final delta = _deltas[direction]!;

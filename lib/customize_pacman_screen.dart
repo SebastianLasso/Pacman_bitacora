@@ -23,6 +23,7 @@ class _CustomizePacmanScreenState extends State<CustomizePacmanScreen>
   @override
   void initState() {
     super.initState();
+    PacmanCustomization.markRewardsSeen();
     _previewController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),

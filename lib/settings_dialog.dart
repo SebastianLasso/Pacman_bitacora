@@ -82,11 +82,13 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
 
   @override
   void dispose() {
+    SoundManager.instance.stopPreview();
     _nameController.dispose();
     super.dispose();
   }
 
   void _saveAndClose() {
+    SoundManager.instance.stopPreview();
     unawaited(
       AppSettings.save(
         newDifficulty: widget.lockDifficulty ? null : _difficulty,
@@ -380,6 +382,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                                   onTap: () {
                                     setState(() => _musicMode = m);
                                     if (_haptics) HapticsManager.selection();
+                                    SoundManager.instance.previewMusicMode(m);
                                   },
                                   borderRadius: BorderRadius.circular(10),
                                   child: AnimatedContainer(

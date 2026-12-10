@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'confetti_overlay.dart';
 import 'game_screen.dart';
 import 'haptics_manager.dart';
 
@@ -413,22 +414,26 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
       Colors.white70,
     ];
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Container(
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const FestiveConfettiOverlay(pieceCount: 40),
+        Center(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: highContrast ? Colors.black : const Color(0xFF0C152B),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.amberAccent, width: 2.2),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: highContrast ? Colors.black : const Color(0xFF0C152B),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: Colors.amberAccent, width: 2.2),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                 const Center(
                   child: Icon(
                     Icons.emoji_events_rounded,
@@ -559,6 +564,8 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
           ),
         ),
       ),
+        ),
+      ],
     );
   }
 

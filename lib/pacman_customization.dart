@@ -373,8 +373,15 @@ class PacmanCustomization {
   static PacmanHat selectedHat = PacmanHat.none;
   static PacmanMask selectedMask = PacmanMask.none;
   static MazeTheme selectedTheme = MazeTheme.christmas;
+  static bool hasUnseenReward = false;
 
   static final Set<String> _announcedIds = {};
+
+  static void markRewardsSeen() {
+    if (!hasUnseenReward) return;
+    hasUnseenReward = false;
+    notifier.value++;
+  }
 
   static int get _correct => SkillsProgressStorage.totalCorrect;
   static int get _missions => SessionStats.totalMissionsCompleted;
@@ -529,6 +536,7 @@ class PacmanCustomization {
     }
 
     if (newlyUnlocked.isNotEmpty) {
+      hasUnseenReward = true;
       notifier.value++;
     }
     return newlyUnlocked;
@@ -539,6 +547,7 @@ class PacmanCustomization {
     selectedHat = PacmanHat.none;
     selectedMask = PacmanMask.none;
     selectedTheme = MazeTheme.christmas;
+    hasUnseenReward = false;
     _announcedIds.clear();
     notifier.value++;
   }

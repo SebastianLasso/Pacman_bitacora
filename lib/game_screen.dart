@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'achievement_toast.dart';
 import 'app_settings.dart';
 import 'constants.dart';
+import 'customize_pacman_screen.dart';
 import 'diploma_dialog.dart';
 import 'effects.dart';
 import 'game_map.dart';
@@ -20,6 +21,7 @@ import 'levels.dart';
 import 'life_skill_dialog.dart';
 import 'life_skills_bank.dart';
 import 'lose_dialog.dart';
+import 'missions_dialog.dart';
 import 'missions_manager.dart';
 import 'multiplayer_screen.dart';
 import 'pacman_customization.dart';
@@ -115,6 +117,21 @@ class _GameScreenState extends State<GameScreen>
   final List<Particle> particles = [];
   final List<FloatingText> floatingTexts = [];
   final List<GhostProjectile> ghostProjectiles = [];
+  final List<Offset> _pacmanTrail = [];
+  int _trailSampleMs = 0;
+  int _shakeMsRemaining = 0;
+  double _shakeIntensity = 0;
+  String? _swipeFeedbackDir;
+  int _swipeFeedbackMs = 0;
+
+  // --- Regalo navideño sorpresa (🎁): congela fantasmas o da escudo ---
+  int? giftX;
+  int? giftY;
+  int giftActiveMsRemaining = 0;
+  int giftSpawnCountdownMs = 11000;
+  int freezeGhostsMsRemaining = 0;
+  bool hasChristmasShield = false;
+  bool _nextGiftIsFreeze = true;
 
   // --- Fruta dinámica: aparece una a la vez, en una celda al azar ---
   int? fruitX;
@@ -234,6 +251,16 @@ class _GameScreenState extends State<GameScreen>
     gameRunning = true;
     userPaused = false;
     questionActive = false;
+    giftX = null;
+    giftY = null;
+    giftActiveMsRemaining = 0;
+    giftSpawnCountdownMs = 11000;
+    freezeGhostsMsRemaining = 0;
+    hasChristmasShield = false;
+    _pacmanTrail.clear();
+    _shakeMsRemaining = 0;
+    _swipeFeedbackDir = null;
+    _swipeFeedbackMs = 0;
     particles.clear();
     floatingTexts.clear();
   }
@@ -303,6 +330,12 @@ class _GameScreenState extends State<GameScreen>
       ..highContrast = AppSettings.highContrast
       ..level = level
       ..fruitMsRemaining = fruitActiveMsRemaining
+      ..giftX = giftX
+      ..giftY = giftY
+      ..giftMsRemaining = giftActiveMsRemaining
+      ..freezeGhostsMsRemaining = freezeGhostsMsRemaining
+      ..hasChristmasShield = hasChristmasShield
+      ..pacmanTrail = List<Offset>.unmodifiable(_pacmanTrail)
       ..particles = particles
       ..floatingTexts = floatingTexts;
   }
@@ -369,11 +402,13 @@ class _GameScreenState extends State<GameScreen>
 
     return List.generate(count, (i) {
       final spawn = spawns[i % spawns.length];
+      final personality =
+          GhostPersonality.values[i % GhostPersonality.values.length];
       return Ghost(
           startX: spawn[0],
           startY: spawn[1],
           color: kGhostColors[i % kGhostColors.length],
-          chaser: i == 0,
+          personality: personality,
         )
         ..normalSpeed = normalSpeed
         ..frightenedSpeed = frightSpeed;
@@ -575,9 +610,128 @@ class _GameScreenState extends State<GameScreen>
     facingAngle = 0;
     mouthOpenness = 0.15;
     _mouthPhase = 0;
+    giftX = null;
+    giftY = null;
+    giftActiveMsRemaining = 0;
+    giftSpawnCountdownMs = 11000;
+    freezeGhostsMsRemaining = 0;
+    hasChristmasShield = false;
+    _pacmanTrail.clear();
+    _trailSampleMs = 0;
+    _shakeMsRemaining = 0;
+    _shakeIntensity = 0;
+    _swipeFeedbackDir = null;
+    _swipeFeedbackMs = 0;
     particles.clear();
     floatingTexts.clear();
     ghostProjectiles.clear();
+  }
+
+  void _triggerScreenShake({double intensity = 4.5, int durationMs = 180}) {
+    if (AppSettings.highContrast) return;
+    _shakeIntensity = intensity;
+    _shakeMsRemaining = durationMs;
+  }
+
+  void _updateChristmasGift(int deltaMs) {
+    if (_allGhostsEaten) {
+      giftX = null;
+      giftY = null;
+      giftActiveMsRemaining = 0;
+      return;
+    }
+    if (giftX != null) {
+      giftActiveMsRemaining -= deltaMs;
+      if (giftActiveMsRemaining <= 0) {
+        giftX = null;
+        giftY = null;
+        giftActiveMsRemaining = 0;
+        giftSpawnCountdownMs = 15000;
+      }
+    } else {
+      giftSpawnCountdownMs -= deltaMs;
+      if (giftSpawnCountdownMs <= 0) {
+        _spawnChristmasGift();
+      }
+    }
+  }
+
+  void _spawnChristmasGift() {
+    if (_allGhostsEaten) return;
+    final candidates = <List<int>>[];
+    for (int y = 1; y < kMapHeight - 1; y++) {
+      for (int x = 1; x < kMapWidth - 1; x++) {
+        final cell = GameMap.layout[y][x];
+        if (cell != 0 && cell != 2) continue;
+        if (fruitX == x && fruitY == y) continue;
+        if ((x - pacmanX).abs() < 2.0 && (y - pacmanY).abs() < 2.0) continue;
+        candidates.add([x, y]);
+      }
+    }
+    if (candidates.isEmpty) {
+      giftSpawnCountdownMs = 2000;
+      return;
+    }
+    final chosen = candidates[_rand.nextInt(candidates.length)];
+    giftX = chosen[0];
+    giftY = chosen[1];
+    giftActiveMsRemaining = 8000;
+  }
+
+  void _checkChristmasGiftPickup() {
+    if (giftX == null || giftY == null) return;
+    if ((pacmanX - giftX!).abs() < 0.55 && (pacmanY - giftY!).abs() < 0.55) {
+      final gx = giftX!.toDouble();
+      final gy = giftY!.toDouble();
+      giftX = null;
+      giftY = null;
+      giftActiveMsRemaining = 0;
+      giftSpawnCountdownMs = 18000;
+      SoundManager.instance.playRewardUnlock();
+      HapticsManager.medium();
+
+      final applyFreeze = _nextGiftIsFreeze || hasChristmasShield;
+      _nextGiftIsFreeze = !applyFreeze;
+      if (applyFreeze) {
+        freezeGhostsMsRemaining = 3200;
+        _spawnBurst(
+          gx,
+          gy,
+          Colors.cyanAccent,
+          count: 16,
+          speed: 2.8,
+          lifeMs: 650,
+          size: 0.065,
+        );
+        _spawnText(
+          gx + 0.5,
+          gy + 0.15,
+          '❄️ ¡CONGELADOS!',
+          Colors.cyanAccent,
+          scale: 1.0,
+          lifeMs: 1000,
+        );
+      } else {
+        hasChristmasShield = true;
+        _spawnBurst(
+          gx,
+          gy,
+          Colors.greenAccent,
+          count: 16,
+          speed: 2.8,
+          lifeMs: 650,
+          size: 0.065,
+        );
+        _spawnText(
+          gx + 0.5,
+          gy + 0.15,
+          '🛡️ ¡ESCUDO NAVIDEÑO!',
+          Colors.greenAccent,
+          scale: 1.0,
+          lifeMs: 1000,
+        );
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -648,6 +802,21 @@ class _GameScreenState extends State<GameScreen>
       invulnerableMsRemaining = max(0, invulnerableMsRemaining - deltaMs);
     }
 
+    if (freezeGhostsMsRemaining > 0) {
+      freezeGhostsMsRemaining = max(0, freezeGhostsMsRemaining - deltaMs);
+    }
+
+    if (_shakeMsRemaining > 0) {
+      _shakeMsRemaining = max(0, _shakeMsRemaining - deltaMs);
+    }
+
+    if (_swipeFeedbackMs > 0) {
+      _swipeFeedbackMs = max(0, _swipeFeedbackMs - deltaMs);
+      if (_swipeFeedbackMs == 0) {
+        _swipeFeedbackDir = null;
+      }
+    }
+
     if (frightenedMsRemaining > 0) {
       frightenedMsRemaining -= deltaMs;
       if (superPowerActive) {
@@ -675,8 +844,24 @@ class _GameScreenState extends State<GameScreen>
       random: _rand,
     );
     _updateFruit(deltaMs);
+    _updateChristmasGift(deltaMs);
     final moved = _updatePacman(dt, deltaMs);
     _updateFacingAndMouth(dt, moved);
+    _checkChristmasGiftPickup();
+
+    // Estela brillante detrás de Pac-Man durante Súper Poder o Escudo
+    if (superPowerActive || hasChristmasShield) {
+      _trailSampleMs += deltaMs;
+      if (_trailSampleMs >= 45) {
+        _trailSampleMs = 0;
+        _pacmanTrail.add(Offset(pacmanX, pacmanY));
+        if (_pacmanTrail.length > 6) {
+          _pacmanTrail.removeAt(0);
+        }
+      }
+    } else if (_pacmanTrail.isNotEmpty) {
+      _pacmanTrail.clear();
+    }
 
     if (!gameRunning || questionActive) {
       // Se completó el nivel o se abrió un reto educativo en esta celda.
@@ -685,9 +870,18 @@ class _GameScreenState extends State<GameScreen>
       return;
     }
 
+    final ghostsFrozen = freezeGhostsMsRemaining > 0;
     for (final g in ghosts) {
-      g.update(dt, pacmanX, pacmanY);
-      _updateGhostWeapon(g, deltaMs);
+      g.update(
+        dt,
+        pacmanX,
+        pacmanY,
+        pacmanDirection: direction,
+        frozen: ghostsFrozen,
+      );
+      if (!ghostsFrozen) {
+        _updateGhostWeapon(g, deltaMs);
+      }
     }
     _updateGhostProjectiles(dt);
     _checkGhostCollisions();
@@ -1296,6 +1490,8 @@ class _GameScreenState extends State<GameScreen>
       HapticsManager.heavy();
       for (final c in const [
         Colors.yellow,
+        Colors.redAccent,
+        Colors.greenAccent,
         Colors.cyanAccent,
         Colors.pinkAccent,
       ]) {
@@ -1303,12 +1499,13 @@ class _GameScreenState extends State<GameScreen>
           pacmanX,
           pacmanY,
           c,
-          count: 10,
-          speed: 3.3,
-          lifeMs: 750,
-          size: 0.075,
+          count: 9,
+          speed: 3.5,
+          lifeMs: 850,
+          size: 0.08,
         );
       }
+      _triggerScreenShake(intensity: 3.5, durationMs: 160);
       _spawnText(
         pacmanX + 0.5,
         pacmanY + 0.15,
@@ -1359,6 +1556,7 @@ class _GameScreenState extends State<GameScreen>
       score,
       () => unawaited(_handleNextLevelTransition()),
       quizStreak: quizStreak,
+      onCustomize: _openCustomizeInGame,
     );
   }
 
@@ -1394,6 +1592,12 @@ class _GameScreenState extends State<GameScreen>
             lifeMs: 950,
           );
           g.defeat();
+          if (comboMultiplier >= 2) {
+            _triggerScreenShake(
+              intensity: comboMultiplier >= 4 ? 5.0 : 3.2,
+              durationMs: 170,
+            );
+          }
           _turnGhostsCaught += 1;
           _handleCompletedMissions(
             MissionsManager.onGhostCaught(comboInPower: ghostComboCount),
@@ -1401,9 +1605,14 @@ class _GameScreenState extends State<GameScreen>
           if (_allGhostsEaten && fruitX != null) {
             _despawnFruit(eaten: false);
           }
+          if (_allGhostsEaten) {
+            giftX = null;
+            giftY = null;
+            giftActiveMsRemaining = 0;
+          }
           _checkLevelComplete();
         } else if (invulnerableMsRemaining <= 0) {
-          _startDeath();
+          _handleHitOrShield();
         }
         break;
       }
@@ -1477,7 +1686,7 @@ class _GameScreenState extends State<GameScreen>
       final dy = projectile.y - (pacmanY + 0.5);
       if (dx * dx + dy * dy < 0.16) {
         if (invulnerableMsRemaining <= 0) {
-          _startDeath();
+          _handleHitOrShield();
         }
         return true;
       }
@@ -1486,6 +1695,37 @@ class _GameScreenState extends State<GameScreen>
   }
 
   // --- Muerte de Pac-Man ----------------------------------------------
+
+  void _handleHitOrShield() {
+    if (hasChristmasShield) {
+      hasChristmasShield = false;
+      invulnerableMsRemaining = 1700;
+      ghostProjectiles.clear();
+      SoundManager.instance.playPower();
+      HapticsManager.medium();
+      _triggerScreenShake(intensity: 4.0, durationMs: 180);
+      _spawnBurst(
+        pacmanX,
+        pacmanY,
+        Colors.greenAccent,
+        count: 16,
+        speed: 3.0,
+        lifeMs: 600,
+        size: 0.07,
+      );
+      _spawnText(
+        pacmanX + 0.5,
+        pacmanY + 0.15,
+        '🛡️ ¡ESCUDO!',
+        Colors.greenAccent,
+        scale: 1.05,
+        lifeMs: 900,
+      );
+      return;
+    }
+    _triggerScreenShake(intensity: 5.5, durationMs: 220);
+    _startDeath();
+  }
 
   void _startDeath() {
     if (dying) return;
@@ -1574,6 +1814,8 @@ class _GameScreenState extends State<GameScreen>
     frightenedMsRemaining = 0;
     superPowerActive = false;
     _rainbowMs = 0;
+    freezeGhostsMsRemaining = 0;
+    _pacmanTrail.clear();
     for (final g in ghosts) {
       g.reset(); // no borra eatenThisLevel: el progreso del nivel se conserva
     }
@@ -1703,52 +1945,91 @@ class _GameScreenState extends State<GameScreen>
     return '${prefix}Come frutas y responde el reto para ganar poder y premios';
   }
 
+  Future<void> _openCustomizeInGame() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CustomizePacmanScreen()),
+    );
+    if (!mounted) return;
+    setState(() {
+      _syncRenderData();
+    });
+    _frameNotifier.value++;
+  }
+
+  Future<void> _openMissionsPanel() async {
+    if (gameRunning && !_awaitingLandscapeStart && !userPaused && !questionActive) {
+      SoundManager.instance.stopBackgroundMusic();
+      setState(() {
+        userPaused = true;
+        _lastTickElapsed = null;
+      });
+    }
+    await showMissionsDialog(
+      context,
+      onOpenCustomize: _openCustomizeInGame,
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   Widget _buildActiveMissionChip() {
     final mission = MissionsManager.activeMission;
     final highContrast = AppSettings.highContrast;
-    if (mission == null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-        decoration: BoxDecoration(
-          color: highContrast ? Colors.black : const Color(0xFF102418),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: Colors.greenAccent.withAlpha(highContrast ? 255 : 160),
-          ),
-        ),
-        child: const Text(
-          '🎯 Misiones ✓',
-          style: TextStyle(
-            color: Colors.greenAccent,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: highContrast ? Colors.black : const Color(0xFF141B34),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: mission.color.withAlpha(highContrast ? 255 : 155),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(mission.icon, color: mission.color, size: 12.5),
-          const SizedBox(width: 4),
-          Text(
-            '${mission.title} ${mission.progress}/${mission.target}',
-            style: TextStyle(
-              color: mission.color,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+    final chip = mission == null
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            decoration: BoxDecoration(
+              color: highContrast ? Colors.black : const Color(0xFF102418),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.greenAccent.withAlpha(highContrast ? 255 : 160),
+              ),
             ),
-          ),
-        ],
+            child: const Text(
+              '🎯 Misiones ✓',
+              style: TextStyle(
+                color: Colors.greenAccent,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          )
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            decoration: BoxDecoration(
+              color: highContrast ? Colors.black : const Color(0xFF141B34),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: mission.color.withAlpha(highContrast ? 255 : 155),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(mission.icon, color: mission.color, size: 12.5),
+                const SizedBox(width: 4),
+                Text(
+                  '${mission.title} ${mission.progress}/${mission.target}',
+                  style: TextStyle(
+                    color: mission.color,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    return Tooltip(
+      message: 'Ver todas las misiones',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _openMissionsPanel,
+          borderRadius: BorderRadius.circular(14),
+          child: chip,
+        ),
       ),
     );
   }
@@ -2020,11 +2301,15 @@ class _GameScreenState extends State<GameScreen>
     const threshold = 20.0;
     if (_panAccumulated.distance < threshold) return;
 
+    String swipedDir;
     if (_panAccumulated.dx.abs() > _panAccumulated.dy.abs()) {
-      changeDirection(_panAccumulated.dx > 0 ? 'right' : 'left', haptic: true);
+      swipedDir = _panAccumulated.dx > 0 ? 'right' : 'left';
     } else {
-      changeDirection(_panAccumulated.dy > 0 ? 'down' : 'up', haptic: true);
+      swipedDir = _panAccumulated.dy > 0 ? 'down' : 'up';
     }
+    changeDirection(swipedDir, haptic: true);
+    _swipeFeedbackDir = swipedDir;
+    _swipeFeedbackMs = 340;
     // Reiniciamos el acumulador para permitir giros encadenados sin soltar.
     _panAccumulated = Offset.zero;
   }
@@ -2132,6 +2417,8 @@ class _GameScreenState extends State<GameScreen>
         ),
         const Spacer(),
         _buildGhostProgressChip(),
+        const SizedBox(width: 6),
+        _buildActiveMissionChip(),
         if (quizStreak >= 1) ...[
           const SizedBox(width: 6),
           _buildComboOrSuperPower(compact: true),
@@ -2171,7 +2458,7 @@ class _GameScreenState extends State<GameScreen>
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
       child: LayoutBuilder(
         builder: (context, hudConstraints) {
-          const minHudWidth = 760.0;
+          const minHudWidth = 1060.0;
           if (hudConstraints.maxWidth < minHudWidth) {
             return FittedBox(
               fit: BoxFit.scaleDown,
@@ -2436,12 +2723,80 @@ class _GameScreenState extends State<GameScreen>
             fit: StackFit.expand,
             children: [
               RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: _painter,
-                  isComplex: true,
-                  willChange: true,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _frameNotifier,
+                  builder: (context, _, child) {
+                    if (_shakeMsRemaining <= 0) return child!;
+                    final phase = _shakeMsRemaining / 18.0;
+                    final amp =
+                        _shakeIntensity * (_shakeMsRemaining / 220.0).clamp(0.0, 1.0);
+                    return Transform.translate(
+                      offset: Offset(sin(phase * 3.1) * amp, cos(phase * 2.7) * amp),
+                      child: child,
+                    );
+                  },
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _painter,
+                    isComplex: true,
+                    willChange: true,
+                  ),
                 ),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: _frameNotifier,
+                builder: (context, _, _) {
+                  if (_swipeFeedbackMs > 0 &&
+                      _swipeFeedbackDir != null &&
+                      AppSettings.controlMode == ControlMode.swipe &&
+                      !userPaused &&
+                      gameRunning) {
+                    final opacity = (_swipeFeedbackMs / 340.0).clamp(0.0, 1.0);
+                    final (align, icon) = switch (_swipeFeedbackDir) {
+                      'up' => (Alignment.topCenter, Icons.keyboard_arrow_up_rounded),
+                      'down' => (
+                        Alignment.bottomCenter,
+                        Icons.keyboard_arrow_down_rounded,
+                      ),
+                      'left' => (
+                        Alignment.centerLeft,
+                        Icons.keyboard_arrow_left_rounded,
+                      ),
+                      _ => (
+                        Alignment.centerRight,
+                        Icons.keyboard_arrow_right_rounded,
+                      ),
+                    };
+                    return IgnorePointer(
+                      child: Align(
+                        alignment: align,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Opacity(
+                            opacity: opacity * 0.85,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withAlpha(140),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.cyanAccent,
+                                  width: 1.6,
+                                ),
+                              ),
+                              child: Icon(
+                                icon,
+                                color: Colors.yellow,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
               ),
               ValueListenableBuilder<int>(
                 valueListenable: _frameNotifier,
@@ -2514,100 +2869,182 @@ class _GameScreenState extends State<GameScreen>
                 Container(
                   color: Colors.black.withAlpha(AppSettings.highContrast ? 230 : 195),
                   alignment: Alignment.center,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.pause_circle_filled,
-                          color: Colors.yellow,
-                          size: 36,
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'PAUSA',
-                          style: TextStyle(
-                            color: Colors.yellow,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 4,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.pause_circle_filled,
+                                color: Colors.yellow,
+                                size: 22,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'PAUSA',
+                                style: TextStyle(
+                                  color: Colors.yellow,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 3.5,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 7,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            ElevatedButton.icon(
-                              onPressed: togglePause,
-                              icon: const Icon(
-                                Icons.play_arrow_rounded,
-                                size: 17,
-                              ),
-                              label: const Text('Continuar'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.yellow,
-                                foregroundColor: const Color(0xFF07101F),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: togglePause,
+                                icon: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 16,
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _openInGameSettings,
-                              icon: const Icon(
-                                Icons.tune_rounded,
-                                size: 17,
-                                color: Colors.cyanAccent,
-                              ),
-                              label: const Text('Ajustes'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.cyanAccent,
-                                side: BorderSide(
-                                  color: Colors.cyanAccent.withAlpha(
-                                    AppSettings.highContrast ? 255 : 170,
+                                label: const Text('Continuar'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.yellow,
+                                  foregroundColor: const Color(0xFF07101F),
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
                                   ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _returnToMenu,
-                              icon: Icon(
-                                _isTurnMode
-                                    ? Icons.flag_rounded
-                                    : Icons.home_rounded,
-                                size: 17,
-                              ),
-                              label: Text(_isTurnMode ? 'Terminar turno' : 'Menú'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: AppSettings.highContrast
-                                      ? Colors.white
-                                      : Colors.white54,
+                              OutlinedButton.icon(
+                                onPressed: _openCustomizeInGame,
+                                icon: const Icon(
+                                  Icons.palette_rounded,
+                                  size: 15,
+                                  color: Colors.amberAccent,
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
+                                label: Text(
+                                  PacmanCustomization.hasUnseenReward
+                                      ? 'Personalizar 🎁'
+                                      : 'Personalizar',
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.amberAccent,
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  side: BorderSide(
+                                    color: Colors.amberAccent.withAlpha(
+                                      PacmanCustomization.hasUnseenReward ||
+                                              AppSettings.highContrast
+                                          ? 255
+                                          : 170,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              OutlinedButton.icon(
+                                onPressed: _openMissionsPanel,
+                                icon: const Icon(
+                                  Icons.track_changes_rounded,
+                                  size: 15,
+                                  color: Colors.greenAccent,
+                                ),
+                                label: const Text('Misiones'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.greenAccent,
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  side: BorderSide(
+                                    color: Colors.greenAccent.withAlpha(
+                                      AppSettings.highContrast ? 255 : 170,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _openInGameSettings,
+                                icon: const Icon(
+                                  Icons.tune_rounded,
+                                  size: 15,
+                                  color: Colors.cyanAccent,
+                                ),
+                                label: const Text('Ajustes'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.cyanAccent,
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  side: BorderSide(
+                                    color: Colors.cyanAccent.withAlpha(
+                                      AppSettings.highContrast ? 255 : 170,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _returnToMenu,
+                                icon: Icon(
+                                  _isTurnMode
+                                      ? Icons.flag_rounded
+                                      : Icons.home_rounded,
+                                  size: 15,
+                                ),
+                                label: Text(_isTurnMode ? 'Terminar turno' : 'Menú'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  side: BorderSide(
+                                    color: AppSettings.highContrast
+                                        ? Colors.white
+                                        : Colors.white54,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

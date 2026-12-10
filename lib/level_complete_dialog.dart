@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'confetti_overlay.dart';
+import 'pacman_customization.dart';
 
 void showLevelCompleteDialog(
   BuildContext context,
@@ -8,6 +10,7 @@ void showLevelCompleteDialog(
   int score,
   VoidCallback onNextLevel, {
   int quizStreak = 0,
+  Future<void> Function()? onCustomize,
 }) {
   final name = AppSettings.playerName;
   final highContrast = AppSettings.highContrast;
@@ -22,35 +25,47 @@ void showLevelCompleteDialog(
     barrierColor: Colors.black.withAlpha(185),
     transitionDuration: const Duration(milliseconds: 250),
     pageBuilder: (context, animation, secondaryAnimation) {
-      return SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Material(
-              color: Colors.transparent,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 370),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: highContrast ? Colors.black : const Color(0xFF0C152B),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: Colors.yellow.withAlpha(highContrast ? 255 : 210),
-                      width: highContrast ? 2.6 : 2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.yellow.withAlpha(55),
-                        blurRadius: 24,
-                      ),
-                    ],
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const FestiveConfettiOverlay(pieceCount: 36),
+          SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Material(
+                  color: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 370),
+                    child: StatefulBuilder(
+                      builder: (context, setDialogState) {
+                        final hasNewReward =
+                            PacmanCustomization.hasUnseenReward;
+                        return Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: highContrast
+                                ? Colors.black
+                                : const Color(0xFF0C152B),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: Colors.yellow.withAlpha(
+                                highContrast ? 255 : 210,
+                              ),
+                              width: highContrast ? 2.6 : 2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.yellow.withAlpha(55),
+                                blurRadius: 24,
+                              ),
+                            ],
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                       const Center(
                         child: Icon(
                           Icons.emoji_events_rounded,
@@ -173,14 +188,67 @@ void showLevelCompleteDialog(
                           ),
                         ),
                       ),
+                      if (onCustomize != null) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 40,
+                          child: OutlinedButton(
+                            onPressed: () async {
+                              await onCustomize();
+                              setDialogState(() {});
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.amberAccent,
+                              side: BorderSide(
+                                color: Colors.amberAccent.withAlpha(
+                                  hasNewReward ? 255 : 160,
+                                ),
+                                width: hasNewReward ? 1.8 : 1.1,
+                              ),
+                              backgroundColor: hasNewReward
+                                  ? Colors.amberAccent.withAlpha(26)
+                                  : const Color(0xFF132245),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.palette_rounded, size: 17),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    hasNewReward
+                                        ? 'Estrenar premio 🎁'
+                                        : 'Personalizar Pac-Man',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
+                  ),
+                );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       );
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) {

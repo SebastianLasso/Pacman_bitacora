@@ -1055,11 +1055,17 @@ void main() {
       await tester.tap(find.text('Empezar'));
       await tester.pump();
       expect(find.text('PODER x2'), findsOneWidget);
+      expect(find.textContaining('Cazador Doble'), findsOneWidget);
+      // Deslizar dispara feedback visual direccional sin errores.
+      await tester.drag(find.byType(GameScreen), const Offset(80, 0));
+      await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byTooltip('Pausar'));
       await tester.pump();
       expect(find.text('PAUSA'), findsOneWidget);
+      expect(find.text('Personalizar'), findsOneWidget);
+      expect(find.text('Misiones'), findsOneWidget);
       expect(find.text('Ajustes'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -1206,6 +1212,56 @@ void main() {
       // Podio final sin desbordes
       expect(find.text('¡PODIO FINAL!'), findsOneWidget);
       expect(find.text('Jugar otra ronda'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'el panel interactivo de Misiones y Personalizar se abren desde la partida sin perder avance ni desbordes',
+    (tester) async {
+      await AppSettings.save(newLargeText: true, newShowTutorialOnStart: false);
+      await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+      PacmanCustomization.collectNewlyUnlockedRewards();
+      expect(PacmanCustomization.hasUnseenReward, isTrue);
+
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const MaterialApp(home: GameScreen()));
+      await tester.pump();
+
+      // Al tocar el chip de misión activa se pausa y abre el panel de las 6 misiones.
+      await tester.tap(find.textContaining('Cazador Doble'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Misiones y Premios'), findsOneWidget);
+      expect(find.text('Viajero Polar'), findsOneWidget);
+      expect(find.text('Estrenar premio 🎁'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Desde el panel de misiones entramos directo a Personalizar y equipamos Gorro Navidad.
+      await tester.tap(find.text('Estrenar premio 🎁'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Personalizar Pac-Man'), findsOneWidget);
+      expect(PacmanCustomization.hasUnseenReward, isFalse);
+      await tester.tap(find.text('Sombreros'));
+      await tester.pump();
+      await tester.tap(find.text('Gorro Navidad'));
+      await tester.pump();
+      expect(PacmanCustomization.selectedHat, PacmanHat.santaHat);
+
+      // Regresamos directo a la misma partida en pausa sin haber perdido nada.
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(GameScreen), findsOneWidget);
+      expect(find.text('PAUSA'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();

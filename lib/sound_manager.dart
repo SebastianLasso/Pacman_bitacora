@@ -72,8 +72,10 @@ class SoundManager {
   AudioPlayer? _chompPlayer;
   AudioPlayer? _sfxPlayer;
   AudioPlayer? _musicPlayer;
+  AudioPlayer? _previewPlayer;
   StreamSubscription<void>? _musicCompleteSub;
   final Map<int, Uint8List> _cachedMusicTracks = {};
+  final Map<int, Uint8List> _cachedPreviewClips = {};
 
   static const List<String> _trackTitles = [
     'Cascabeles',
@@ -307,6 +309,63 @@ class SoundManager {
         await _musicPlayer?.stop();
       } catch (_) {}
     }());
+  }
+
+  /// Reproduce una muestra corta (~2.4 s) del villancico seleccionado en Ajustes
+  /// sin interferir con el bucle principal.
+  void previewMusicMode(ChristmasMusicMode mode) {
+    final trackIdx = switch (mode) {
+      ChristmasMusicMode.mix => 0,
+      ChristmasMusicMode.jingleBells => 0,
+      ChristmasMusicMode.merryChristmas => 1,
+      ChristmasMusicMode.festiveCarols => 2,
+    };
+    unawaited(() async {
+      try {
+        final clip = _cachedPreviewClips.putIfAbsent(
+          trackIdx,
+          () => _buildPreviewClip(_getMusicTrackBytes(trackIdx)),
+        );
+        final player = _previewPlayer ??=
+            AudioPlayer()..setReleaseMode(ReleaseMode.stop);
+        await player.stop();
+        await player.play(BytesSource(clip, mimeType: 'audio/wav'));
+      } catch (_) {}
+    }());
+  }
+
+  void stopPreview() {
+    unawaited(() async {
+      try {
+        await _previewPlayer?.stop();
+      } catch (_) {}
+    }());
+  }
+
+  static Uint8List _buildPreviewClip(Uint8List fullWav) {
+    const maxSeconds = 2.4;
+    const headerBytes = 44;
+    final availableSamples = (fullWav.length - headerBytes) ~/ 2;
+    final clipSamples = min(
+      availableSamples,
+      (_musicSampleRate * maxSeconds).round(),
+    );
+    if (clipSamples <= 0) return fullWav;
+
+    final src = ByteData.sublistView(fullWav, headerBytes);
+    final out = Int16List(clipSamples);
+    final fadeStart = (clipSamples * 0.78).round();
+    final fadeLen = max(1, clipSamples - fadeStart);
+
+    for (int i = 0; i < clipSamples; i++) {
+      var sample = src.getInt16(i * 2, Endian.little).toDouble();
+      if (i >= fadeStart) {
+        final factor = (1.0 - (i - fadeStart) / fadeLen).clamp(0.0, 1.0);
+        sample *= factor;
+      }
+      out[i] = sample.round().clamp(-32768, 32767);
+    }
+    return _encodeWav(out, sampleRate: _musicSampleRate);
   }
 
   /// Usado en pruebas o reinicios de sesión para volver al primer tema del Mix.
