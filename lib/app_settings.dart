@@ -30,9 +30,9 @@ enum GameDifficulty {
   relaxed(
     label: 'Relajado',
     description: 'Fantasmas más lentos y poder más largo',
-    pacmanMultiplier: 0.92,
-    ghostRatioOffset: -0.08,
-    frightenedBonusMs: 1500,
+    pacmanMultiplier: 0.94,
+    ghostRatioOffset: -0.04,
+    frightenedBonusMs: 1600,
   ),
   classic(
     label: 'Clásico',

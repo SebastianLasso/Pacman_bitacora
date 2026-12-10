@@ -166,6 +166,17 @@ class _GameScreenState extends State<GameScreen>
   // Evita que un teletransportador rebote a Pac-Man de un lado a otro.
   int pacmanTeleportCooldownMs = 0;
 
+  // Ciclo clásico Dispersión (Scatter) <-> Persecución (Chase) para que los
+  // fantasmas abran espacio periódicamente y nunca encierren sin salida.
+  int _ghostCycleMs = 0;
+  bool get _isScatterPhase {
+    // 3.5 s de dispersión al arrancar cada nivel/vida, luego ciclos de
+    // 5.5 s persecución + 4.5 s dispersión.
+    if (_ghostCycleMs < 3500) return true;
+    final cyclePos = (_ghostCycleMs - 3500) % 10000;
+    return cyclePos >= 5500;
+  }
+
   // Acumulador de desplazamiento táctil para swipes continuos sin soltar el dedo.
   Offset _panAccumulated = Offset.zero;
 
@@ -279,6 +290,7 @@ class _GameScreenState extends State<GameScreen>
     giftSpawnCountdownMs = 11000;
     freezeGhostsMsRemaining = 0;
     hasChristmasShield = false;
+    _ghostCycleMs = 0;
     _pacmanTrail.clear();
     _shakeMsRemaining = 0;
     _swipeFeedbackDir = null;
@@ -642,6 +654,7 @@ class _GameScreenState extends State<GameScreen>
     giftSpawnCountdownMs = 11000;
     freezeGhostsMsRemaining = 0;
     hasChristmasShield = false;
+    _ghostCycleMs = 0;
     _pacmanTrail.clear();
     _trailSampleMs = 0;
     _shakeMsRemaining = 0;
@@ -898,6 +911,10 @@ class _GameScreenState extends State<GameScreen>
     }
 
     final ghostsFrozen = freezeGhostsMsRemaining > 0;
+    if (!ghostsFrozen && frightenedMsRemaining <= 0) {
+      _ghostCycleMs += deltaMs;
+    }
+    final scatterNow = _isScatterPhase;
     for (final g in ghosts) {
       g.update(
         dt,
@@ -905,6 +922,7 @@ class _GameScreenState extends State<GameScreen>
         pacmanY,
         pacmanDirection: direction,
         frozen: ghostsFrozen,
+        scatterMode: scatterNow,
       );
       if (!ghostsFrozen) {
         _updateGhostWeapon(g, deltaMs);
@@ -1859,6 +1877,7 @@ class _GameScreenState extends State<GameScreen>
     superPowerActive = false;
     _rainbowMs = 0;
     freezeGhostsMsRemaining = 0;
+    _ghostCycleMs = 0;
     _pacmanTrail.clear();
     for (final g in ghosts) {
       g.reset(); // no borra eatenThisLevel: el progreso del nivel se conserva

@@ -204,14 +204,14 @@ class Levels {
   }
 
   /// Relación (velocidad fantasma / velocidad Pac-Man):
-  /// inicia en 72% en nivel 1 y sube +2% por nivel hasta un techo justo de 86%
-  /// (en Desafío hasta 90%, nunca iguala ni supera a Pac-Man).
+  /// inicia en 64% en nivel 1 y sube +1.5% por nivel hasta un techo justo de
+  /// 78% (en Desafío hasta 82%), dando margen real para girar y escapar.
   static double ghostSpeedRatioForLevel(
     int level, {
     GameDifficulty difficulty = GameDifficulty.classic,
   }) {
-    final baseRatio = (0.72 + (level - 1) * 0.02).clamp(0.72, 0.86);
-    return (baseRatio + difficulty.ghostRatioOffset).clamp(0.60, 0.90);
+    final baseRatio = (0.64 + (level - 1) * 0.015).clamp(0.64, 0.78);
+    return (baseRatio + difficulty.ghostRatioOffset).clamp(0.60, 0.86);
   }
 
   static double ghostSpeedForLevel(
@@ -226,7 +226,7 @@ class Levels {
     int level, {
     GameDifficulty difficulty = GameDifficulty.classic,
   }) {
-    final ratio = (0.48 + (level - 1) * 0.015).clamp(0.48, 0.58);
+    final ratio = (0.44 + (level - 1) * 0.012).clamp(0.44, 0.54);
     return pacmanSpeedForLevel(level, difficulty: difficulty) * ratio;
   }
 

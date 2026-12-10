@@ -121,23 +121,47 @@ class Ghost {
     return dirs;
   }
 
+  List<double> _scatterCornerForPersonality() {
+    switch (personality) {
+      case GhostPersonality.chaser:
+        return [kMapWidth - 2.0, 1.0];
+      case GhostPersonality.ambusher:
+        return [1.0, kMapHeight - 2.0];
+      case GhostPersonality.flanker:
+        return [kMapWidth - 2.0, kMapHeight - 2.0];
+      case GhostPersonality.shy:
+        return [startX, startY];
+    }
+  }
+
   List<double> _targetForPersonality(
     double pacmanX,
     double pacmanY,
     String pacmanDirection,
   ) {
     final pDelta = _deltas[pacmanDirection] ?? const [1, 0];
+    final dx = x - pacmanX;
+    final dy = y - pacmanY;
+    final distSq = dx * dx + dy * dy;
+
     switch (personality) {
       case GhostPersonality.chaser:
         return [pacmanX, pacmanY];
       case GhostPersonality.ambusher:
-        // Apunta 3 celdas por delante de Pac-Man para cortarle la salida.
+        // Si ya está muy cerca, abre paso hacia su esquina para no hacer
+        // pinzas imposibles en pasillos estrechos.
+        if (distSq < 6.5) {
+          return _scatterCornerForPersonality();
+        }
         return [
-          (pacmanX + pDelta[0] * 3).clamp(1.0, kMapWidth - 2.0),
-          (pacmanY + pDelta[1] * 3).clamp(1.0, kMapHeight - 2.0),
+          (pacmanX + pDelta[0] * 2).clamp(1.0, kMapWidth - 2.0),
+          (pacmanY + pDelta[1] * 2).clamp(1.0, kMapHeight - 2.0),
         ];
       case GhostPersonality.flanker:
-        // Apunta en diagonal lateral para rodear junto al perseguidor.
+        // Patrulla de forma amplia; evita pegarse encima si ya está cerca.
+        if (distSq < 9.0) {
+          return _scatterCornerForPersonality();
+        }
         return [
           (pacmanX + pDelta[0] * 2 - pDelta[1] * 2).clamp(1.0, kMapWidth - 2.0),
           (pacmanY + pDelta[1] * 2 + pDelta[0] * 2).clamp(
@@ -146,10 +170,8 @@ class Ghost {
           ),
         ];
       case GhostPersonality.shy:
-        // Si está lejos persigue; si se acerca demasiado se desvía a su base.
-        final dx = x - pacmanX;
-        final dy = y - pacmanY;
-        if (dx * dx + dy * dy > 18.0) {
+        // Si está lejos se acerca; a menos de ~5.5 celdas se retira a su zona.
+        if (distSq > 30.0) {
           return [pacmanX, pacmanY];
         }
         return [startX, startY];
@@ -160,11 +182,12 @@ class Ghost {
     List<String> options,
     double pacmanX,
     double pacmanY,
-    String pacmanDirection,
-  ) {
+    String pacmanDirection, {
+    required bool scatterMode,
+  }) {
     if (mode == GhostMode.frightened) {
-      // Asustados intentan alejarse de Pac-Man la mayoría del tiempo.
-      if (_rand.nextDouble() < 0.65) {
+      // Asustados huyen moderadamente para que sean alcanzables con el poder.
+      if (_rand.nextDouble() < 0.35) {
         String farthest = options.first;
         double maxDist = -1;
         for (final d in options) {
@@ -183,17 +206,35 @@ class Ghost {
       return options[_rand.nextInt(options.length)];
     }
 
+    // Durante las fases de dispersión (Scatter) los fantasmas se abren hacia
+    // sus esquinas para dar respiro y evitar encierros injustos.
+    if (scatterMode) {
+      if (_rand.nextDouble() < 0.72) {
+        final corner = _scatterCornerForPersonality();
+        return _bestDirectionToward(options, corner[0], corner[1]);
+      }
+      return options[_rand.nextInt(options.length)];
+    }
+
     final tacticalChance = switch (personality) {
-      GhostPersonality.chaser => 0.92,
-      GhostPersonality.ambusher => 0.82,
-      GhostPersonality.flanker => 0.72,
-      GhostPersonality.shy => 0.76,
+      GhostPersonality.chaser => 0.68,
+      GhostPersonality.ambusher => 0.46,
+      GhostPersonality.flanker => 0.36,
+      GhostPersonality.shy => 0.45,
     };
     if (_rand.nextDouble() > tacticalChance) {
       return options[_rand.nextInt(options.length)];
     }
 
     final target = _targetForPersonality(pacmanX, pacmanY, pacmanDirection);
+    return _bestDirectionToward(options, target[0], target[1]);
+  }
+
+  String _bestDirectionToward(
+    List<String> options,
+    double targetX,
+    double targetY,
+  ) {
     String best = options.first;
     double bestDist = double.infinity;
     for (final d in options) {
@@ -201,14 +242,12 @@ class Ghost {
       final nx = x.round() + delta[0];
       final ny = y.round() + delta[1];
       final dist =
-          (nx - target[0]) * (nx - target[0]) +
-          (ny - target[1]) * (ny - target[1]);
+          (nx - targetX) * (nx - targetX) + (ny - targetY) * (ny - targetY);
       if (dist < bestDist) {
         bestDist = dist;
         best = d;
       }
     }
-
     return best;
   }
 
@@ -218,6 +257,7 @@ class Ghost {
     double pacmanY, {
     String pacmanDirection = 'right',
     bool frozen = false,
+    bool scatterMode = false,
   }) {
     if (returningToBase) {
       final dx = startX - x;
@@ -278,6 +318,7 @@ class Ghost {
           pacmanX,
           pacmanY,
           pacmanDirection,
+          scatterMode: scatterMode,
         );
       }
 

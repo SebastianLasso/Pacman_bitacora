@@ -33,8 +33,8 @@ const List<Color> kFruitColors = [
 // Las velocidades de los fantasmas y proyectiles se calculan de forma
 // estrictamente proporcional a la velocidad actual de Pac-Man (ver levels.dart).
 const double kPacmanSpeed = 3.1;
-const double kGhostSpeed = 2.23;
-const double kFrightenedGhostSpeed = 1.49;
+const double kGhostSpeed = 1.98;
+const double kFrightenedGhostSpeed = 1.36;
 
 const int kFrightenedDurationMs = 6000;
 const int kFrightenedFlashStartMs = 1500;
@@ -47,7 +47,7 @@ const int kSuperPowerComboTarget = 10; // combo sin errores para desbloquear Sup
 
 // Sistema de frutas dinámicas: aparecen una a la vez, en una celda al azar,
 // y desaparecen si no se comen a tiempo.
-const int kFruitFirstDelayMs = 3000; // primera fruta del nivel
+const int kFruitFirstDelayMs = 2400; // primera fruta del nivel
 const int kFruitSpawnIntervalMs =
     8000; // tiempo entre que desaparece una y sale otra
 const int kFruitLifetimeMs = 7000; // cuánto dura visible antes de desaparecer

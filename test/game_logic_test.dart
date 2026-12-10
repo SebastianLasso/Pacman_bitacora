@@ -599,6 +599,16 @@ void main() {
     expect(ambusher.returningToBase, isFalse);
     expect(ambusher.x, closeTo(6, 0.01));
     expect(ambusher.y, closeTo(3, 0.01));
+
+    // En modo dispersión (scatterMode: true) el fantasma puede avanzar sin errores.
+    final chaser = Ghost(
+      startX: 6,
+      startY: 3,
+      color: Colors.red,
+      personality: GhostPersonality.chaser,
+    );
+    chaser.update(0.2, 1, 1, scatterMode: true);
+    expect(chaser.isAlive, isTrue);
   });
 
   test('PacmanCustomization marca premios nuevos sin ver y los limpia al abrir el taller', () async {
