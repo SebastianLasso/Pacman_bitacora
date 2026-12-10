@@ -159,6 +159,35 @@ class AppSettings {
     return save(newShowTutorialOnStart: false);
   }
 
+  /// Restablece todas las configuraciones a sus valores normales por defecto
+  /// (tanto en memoria como en el almacenamiento local).
+  static Future<void> resetAll() async {
+    difficulty = GameDifficulty.classic;
+    controlMode = ControlMode.pad;
+    largeText = false;
+    highContrast = false;
+    hapticsEnabled = true;
+    playerName = '';
+    showTutorialOnStart = true;
+    _notify();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await Future.wait([
+        prefs.remove(_kDifficulty),
+        prefs.remove(_kControlMode),
+        prefs.remove(_kLargeText),
+        prefs.remove(_kHighContrast),
+        prefs.remove(_kHaptics),
+        prefs.remove(_kPlayerName),
+        prefs.remove(_kShowTutorialOnStart),
+        prefs.remove('settings_show_tutorial_on_start'),
+      ]);
+    } catch (_) {
+      // En tests sin almacenamiento nativo basta con restablecer memoria.
+    }
+  }
+
   static void resetForTest({bool showTutorial = false}) {
     difficulty = GameDifficulty.classic;
     controlMode = ControlMode.pad;

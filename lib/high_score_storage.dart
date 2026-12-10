@@ -38,6 +38,17 @@ class HighScoreStorage {
     return true;
   }
 
+  /// Restablece el récord a cero en memoria y almacenamiento local.
+  static Future<void> resetAll() async {
+    _cached = 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_key);
+    } catch (_) {
+      // En tests o entornos sin canal nativo basta limpiar memoria.
+    }
+  }
+
   /// Solo para pruebas unitarias.
   static void resetCacheForTest() {
     _cached = 0;

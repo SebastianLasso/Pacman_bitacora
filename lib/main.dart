@@ -10,17 +10,24 @@ import 'saved_game_storage.dart';
 import 'skills_progress_storage.dart';
 import 'start_screen.dart';
 
+/// Restablece configuraciones y progreso a sus valores normales al abrir la app
+/// o el enlace desde cero, para que cada inicio empiece limpio.
+Future<void> resetSessionStateOnLaunch() async {
+  await Future.wait([
+    AppSettings.resetAll(),
+    HighScoreStorage.resetAll(),
+    SkillsProgressStorage.resetAll(),
+    SavedGameStorage.clear(),
+    SavedGameStorage.clearLegacyPersisted(),
+  ]);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);
-  await Future.wait([
-    AppSettings.load(),
-    HighScoreStorage.loadHighScore(),
-    SkillsProgressStorage.load(),
-    SavedGameStorage.clearLegacyPersisted(),
-  ]);
+  await resetSessionStateOnLaunch();
   runApp(const PacmanApp());
 }
 

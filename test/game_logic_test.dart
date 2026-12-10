@@ -7,8 +7,10 @@ import 'package:Pacman_peage/app_settings.dart';
 import 'package:Pacman_peage/constants.dart';
 import 'package:Pacman_peage/game_map.dart';
 import 'package:Pacman_peage/ghost.dart';
+import 'package:Pacman_peage/high_score_storage.dart';
 import 'package:Pacman_peage/levels.dart';
 import 'package:Pacman_peage/life_skills_bank.dart';
+import 'package:Pacman_peage/main.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
 
@@ -320,5 +322,87 @@ void main() {
     await SavedGameStorage.clearLegacyPersisted();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('pacman_saved_game_v1'), isFalse);
+  });
+
+  test('resetSessionStateOnLaunch restablece configuraciones y progreso al iniciar desde cero', () async {
+    SharedPreferences.setMockInitialValues({});
+
+    // Simulamos una sesión anterior con ajustes modificados, récord, logros y partida en pausa.
+    await AppSettings.save(
+      newDifficulty: GameDifficulty.challenge,
+      newControlMode: ControlMode.swipe,
+      newLargeText: true,
+      newHighContrast: true,
+      newHapticsEnabled: false,
+      newPlayerName: 'Carlos',
+      newShowTutorialOnStart: false,
+    );
+    await HighScoreStorage.saveIfHigher(1250);
+    await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+    GameMap.loadLevel(1);
+    await SavedGameStorage.save(
+      SavedGameState(
+        level: 2,
+        difficulty: GameDifficulty.challenge,
+        pacmanX: 3,
+        pacmanY: 1,
+        direction: 'right',
+        nextDirection: 'right',
+        facingAngle: 0,
+        mouthOpenness: 0.2,
+        mouthPhase: 0.5,
+        score: 300,
+        lives: 2,
+        frightenedMsRemaining: 0,
+        frightenedMaxMs: 6000,
+        superPowerActive: false,
+        rainbowMs: 0,
+        invulnerableMsRemaining: 0,
+        countdownMsRemaining: 0,
+        ghostComboCount: 0,
+        quizStreak: 1,
+        paused: false,
+        readyPauseMsRemaining: 0,
+        dying: false,
+        dyingMs: 0,
+        fruitX: null,
+        fruitY: null,
+        fruitActiveMsRemaining: 0,
+        fruitSpawnCountdownMs: 3000,
+        fruitOnEmptyCell: false,
+        pacmanTeleportCooldownMs: 0,
+        mapSnapshot: GameMap.captureSnapshot(),
+        ghosts: [
+          GhostSnapshot.fromGhost(
+            Ghost(startX: 6, startY: 3, color: Colors.red),
+          ),
+        ],
+        ghostProjectiles: const [],
+      ),
+    );
+
+    // Al abrir el enlace desde cero se restablece TODO a sus valores normales.
+    await resetSessionStateOnLaunch();
+
+    expect(AppSettings.difficulty, GameDifficulty.classic);
+    expect(AppSettings.controlMode, ControlMode.pad);
+    expect(AppSettings.largeText, isFalse);
+    expect(AppSettings.highContrast, isFalse);
+    expect(AppSettings.hapticsEnabled, isTrue);
+    expect(AppSettings.playerName, isEmpty);
+    expect(AppSettings.showTutorialOnStart, isTrue);
+    expect(HighScoreStorage.cachedHighScore, 0);
+    expect(SkillsProgressStorage.totalAttempts, 0);
+    expect(SkillsProgressStorage.totalCorrect, 0);
+    expect(SavedGameStorage.hasSavedGame, isFalse);
+
+    // Recargar desde SharedPreferences tampoco revive valores de la sesión anterior.
+    await AppSettings.load();
+    await HighScoreStorage.loadHighScore();
+    await SkillsProgressStorage.load();
+    expect(AppSettings.difficulty, GameDifficulty.classic);
+    expect(AppSettings.playerName, isEmpty);
+    expect(HighScoreStorage.cachedHighScore, 0);
+    expect(SkillsProgressStorage.totalAttempts, 0);
   });
 }
