@@ -808,7 +808,7 @@ void main() {
   );
 
   testWidgets(
-    'desde la bienvenida pasa al tutorial animado de 7 pasos (incluyendo retos y personalización), personaliza ajustes y entra al menú',
+    'desde la bienvenida pasa al tutorial animado de 8 pasos (incluyendo retos, personalización, Turnos y Relámpago), personaliza ajustes y entra al menú',
     (tester) async {
       AppSettings.resetForTest(showTutorial: true);
       tester.view.physicalSize = const Size(360, 740);
@@ -823,8 +823,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Paso 1: Cómo se juega
-      expect(find.text('Paso 1 de 7'), findsOneWidget);
+      // Paso 1: Cómo se juega (5 mapas + Regalo Navideño + IA fantasmas)
+      expect(find.text('Paso 1 de 8'), findsOneWidget);
       expect(find.text('¡Bienvenido a Pac-Vida!'), findsOneWidget);
       await tester.tap(find.text('Siguiente'));
       await tester.pump();
@@ -859,7 +859,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       // Paso 6: Retos, Misiones y Personalizar a Pac-Man
-      expect(find.text('Paso 6 de 7'), findsOneWidget);
+      expect(find.text('Paso 6 de 8'), findsOneWidget);
       expect(find.text('Retos, Misiones y Personalizar'), findsOneWidget);
       expect(find.text('Misiones rápidas en cada partida'), findsOneWidget);
       expect(find.text('Personaliza a Pac-Man por mérito'), findsOneWidget);
@@ -868,7 +868,21 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Paso 7: Personalizar nombre, controles y accesibilidad
+      // Paso 7: Modos especiales — Reto por Turnos y Reto Relámpago ⚡
+      expect(find.text('Paso 7 de 8'), findsOneWidget);
+      expect(find.text('Modos: Turnos y Relámpago ⚡'), findsOneWidget);
+      expect(find.text('Reto por Turnos (2 a 4 jugadores)'), findsOneWidget);
+      expect(
+        find.text('Reto Relámpago ⚡ (5 casos contra reloj)'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 8: Personalizar nombre, controles y accesibilidad
+      expect(find.text('Paso 8 de 8'), findsOneWidget);
       expect(find.text('Personaliza tu experiencia'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Laura');
       await tester.pump();
@@ -1038,6 +1052,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
       }
       expect(find.text('Retos, Misiones y Personalizar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Modos: Turnos y Relámpago ⚡'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Omitir'));

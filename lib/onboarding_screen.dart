@@ -26,7 +26,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const int _totalSteps = 7;
+  static const int _totalSteps = 8;
 
   late final PageController _pageController;
   late final AnimationController _animController;
@@ -234,7 +234,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Recorre 5 laberintos navideños, supera retos y misiones para personalizar a Pac-Man y activa el Súper Poder x2. Mira el tutorial animado o entra directo al menú.',
+                  'Recorre 5 laberintos navideños con regalos sorpresa, cumple misiones para personalizar a Pac-Man y prueba Reto por Turnos o Reto Relámpago ⚡.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: highContrast ? Colors.white : Colors.white70,
@@ -400,7 +400,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   _buildSlide4SuperPower(highContrast),
                   _buildSlide5Achievements(highContrast),
                   _buildSlide6MissionsAndCustomize(highContrast),
-                  _buildSlide7ProfileSettings(highContrast),
+                  _buildSlide7SpecialModes(highContrast),
+                  _buildSlide8ProfileSettings(highContrast),
                 ],
               ),
             ),
@@ -674,17 +675,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.circle,
           color: Colors.yellow,
-          title: 'Come puntos, frutas y regalos 🎁',
+          title: '5 mapas, frutas y Regalo Navideño 🎁',
           body:
-              'Cada punto da +10 pts, las frutas activan el poder y el Regalo Navideño 🎁 congela fantasmas ❄️ o da Escudo 🛡️.',
+              'Hay 5 laberintos (los mapas 4 y 5 tienen portales dobles) y el Regalo 🎁 congela fantasmas ❄️ o da Escudo 🛡️.',
           highContrast: highContrast,
         ),
         _tipRow(
           icon: Icons.flag_rounded,
           color: Colors.cyanAccent,
-          title: 'Completa cada nivel',
+          title: 'Fantasmas con IA propia y Modo Infinito',
           body:
-              'Cuando atrapas a todos los fantasmas dejan de salir frutas: termina los puntos amarillos para avanzar.',
+              'Cada fantasma tiene su estrategia y al atraparlos sus ojos vuelven a base. ¡Domina los 5 mapas para entrar al Modo Infinito!',
           highContrast: highContrast,
         ),
       ],
@@ -725,9 +726,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.refresh_rounded,
           color: Colors.cyanAccent,
-          title: 'Reiniciar, Música, Sonido y Ajustes',
+          title: 'Música, Top 5, Ajustes y Autor',
           body:
-              '↻ reinicia desde Nivel 1, 🎵 controla los villancicos, 🔊 los efectos y ⚙️ los controles o accesibilidad.',
+              '🎵 elige entre 3 villancicos con cascabeles, 📊 revisa el Top 5 en el menú, ⚙️ ajusta controles/accesibilidad y toca la foto de la esquina para conocer al autor.',
           highContrast: highContrast,
         ),
       ],
@@ -813,7 +814,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           color: Colors.amberAccent,
           title: 'Actívalo cuando quieras',
           body:
-              'Toca el botón SÚPER PODER x2 (o tecla E): Pac-Man cambia a modo arcoíris y el poder dura el doble.',
+              'Toca el botón SÚPER PODER x2 (o tecla E): Pac-Man deja una estela arcoíris y el poder dura el doble.',
           highContrast: highContrast,
         ),
       ],
@@ -846,17 +847,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.workspace_premium_rounded,
           color: Colors.amberAccent,
-          title: '3 medallas por cada habilidad',
+          title: 'Medallas, Diploma PNG y Tu fortaleza hoy',
           body:
-              'Bronce 🥉 (1 acierto), Plata 🥈 (2 aciertos) y Oro 🥇 (3 aciertos). Revisa y practica en Mis Habilidades.',
+              'Bronce 🥉, Plata 🥈 y Oro 🥇 por habilidad. Descarga tu Diploma Pac-Vida y mira cuál fue tu fortaleza al terminar.',
           highContrast: highContrast,
         ),
         _tipRow(
-          icon: Icons.favorite_rounded,
+          icon: Icons.leaderboard_rounded,
           color: Colors.pinkAccent,
-          title: 'Diploma y retos bonus entre niveles',
+          title: 'Top 5 de la sesión y retos bonus',
           body:
-              'Gana +1 vida ❤️ o +150 pts en retos bonus y descarga tu Diploma Pac-Vida en Mis Habilidades o al terminar.',
+              'Gana +1 vida ❤️ o +150 pts en retos bonus y clasifica en el Top 5 desde cualquier modo de juego.',
           highContrast: highContrast,
         ),
       ],
@@ -899,7 +900,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           color: Colors.amberAccent,
           title: 'Personaliza a Pac-Man por mérito',
           body:
-              'Gana gorros, máscaras, colores y temas respondiendo bien tus retos. También puedes jugar en Reto por Turnos (2-4 jugadores).',
+              'Desbloquea colores, sombreros, máscaras y temas jugando bien; incluso puedes estrenarlos desde PAUSA o al subir de nivel.',
           highContrast: highContrast,
         ),
       ],
@@ -907,9 +908,52 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   // -------------------------------------------------------------------
-  // Paso 7: Personaliza tu nombre, controles y accesibilidad
+  // Paso 7: Modos especiales — Reto por Turnos y Reto Relámpago ⚡
   // -------------------------------------------------------------------
-  Widget _buildSlide7ProfileSettings(bool highContrast) {
+  Widget _buildSlide7SpecialModes(bool highContrast) {
+    return _slideContainer(
+      highContrast: highContrast,
+      accent: Colors.orangeAccent,
+      title: 'Modos: Turnos y Relámpago ⚡',
+      subtitle:
+          'Además del modo Arcade clásico, el menú trae dos modos especiales para competir con amigos o entrenar contra reloj.',
+      visual: SizedBox(
+        height: 146,
+        child: AnimatedBuilder(
+          animation: _animController,
+          builder: (context, _) {
+            return _SpecialModesDemoVisual(
+              progress: _animController.value,
+              highContrast: highContrast,
+            );
+          },
+        ),
+      ),
+      details: [
+        _tipRow(
+          icon: Icons.groups_rounded,
+          color: Colors.cyanAccent,
+          title: 'Reto por Turnos (2 a 4 jugadores)',
+          body:
+              'Jueguen por turnos en el mismo dispositivo con la misma dificultad (1 o 3 vidas), relevo por jugador y Podio Final 🥇🥈🥉.',
+          highContrast: highContrast,
+        ),
+        _tipRow(
+          icon: Icons.bolt_rounded,
+          color: Colors.orangeAccent,
+          title: 'Reto Relámpago ⚡ (5 casos contra reloj)',
+          body:
+              'Responde 5 retos en 15 s cada uno para ganar bonus por velocidad, medallas, premios para Pac-Man y subir al Top 5.',
+          highContrast: highContrast,
+        ),
+      ],
+    );
+  }
+
+  // -------------------------------------------------------------------
+  // Paso 8: Personaliza tu nombre, controles y accesibilidad
+  // -------------------------------------------------------------------
+  Widget _buildSlide8ProfileSettings(bool highContrast) {
     final trimmedName = _nameController.text.trim();
     final previewGreeting = trimmedName.isNotEmpty
         ? '¡Hola, $trimmedName! Todo listo para jugar'
@@ -2571,6 +2615,226 @@ class _MissionsAndCustomizeDemoVisual extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Demostración animada del Paso 7: Reto por Turnos (relevo + podio) y
+/// Reto Relámpago ⚡ (cronómetro de 15 s + racha + medalla).
+class _SpecialModesDemoVisual extends StatelessWidget {
+  final double progress;
+  final bool highContrast;
+
+  const _SpecialModesDemoVisual({
+    required this.progress,
+    required this.highContrast,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final turnPhase = (progress * 3).floor() % 3; // 0: J1, 1: J2, 2: Podio
+    final timerRemaining = (1.0 - ((progress * 2) % 1.0)).clamp(0.08, 1.0);
+    final timerSecs = (timerRemaining * 15).ceil();
+    final timerColor = timerRemaining > 0.45
+        ? Colors.greenAccent
+        : (timerRemaining > 0.2 ? Colors.amberAccent : Colors.redAccent);
+    final qStep = ((progress * 5).floor() % 5) + 1;
+
+    return Row(
+      children: [
+        // Tarjeta izquierda: Reto por Turnos
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: highContrast ? Colors.black : const Color(0xFF0A1429),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.cyanAccent.withAlpha(highContrast ? 255 : 185),
+                width: 1.5,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.groups_rounded,
+                        color: Colors.cyanAccent,
+                        size: 16,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Por Turnos',
+                        style: TextStyle(
+                          color: Colors.cyanAccent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (turnPhase < 2) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.yellow.withAlpha(32),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.yellow),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Turno: Jugador ${turnPhase + 1}',
+                        style: const TextStyle(
+                          color: Colors.yellow,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    turnPhase == 0 ? '420 pts • 1 vida' : '680 pts • 1 vida',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ] else ...[
+                  const Text('🥇 🥈 🥉', style: TextStyle(fontSize: 18)),
+                  const SizedBox(height: 3),
+                  const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '¡PODIO FINAL!',
+                      style: TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                const Text(
+                  '2 a 4 jugadores',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        // Tarjeta derecha: Reto Relámpago ⚡
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: highContrast ? Colors.black : const Color(0xFF0A1429),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.orangeAccent.withAlpha(highContrast ? 255 : 185),
+                width: 1.5,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.bolt_rounded,
+                        color: Colors.orangeAccent,
+                        size: 16,
+                      ),
+                      SizedBox(width: 3),
+                      Text(
+                        'Relámpago ⚡',
+                        style: TextStyle(
+                          color: Colors.orangeAccent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: timerRemaining,
+                          minHeight: 6,
+                          backgroundColor: Colors.white12,
+                          valueColor: AlwaysStoppedAnimation<Color>(timerColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${timerSecs}s',
+                      style: TextStyle(
+                        color: timerColor,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Reto $qStep/5 • 🔥 +165 pts',
+                    style: const TextStyle(
+                      color: Colors.greenAccent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Medallas + Top 5',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

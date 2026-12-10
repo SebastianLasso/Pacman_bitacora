@@ -15,7 +15,7 @@ Juego educativo arcade desarrollado con **Flutter y Dart** que combina la jugabi
 - **🗺️ 5 Mapas con Portales Dobles e IA clásica:** 4 personalidades distintas en los fantasmas (*Perseguidor, Emboscador, Flanqueador y Travieso*), paredes intermitentes, portales dobles en niveles 4 y 5, ojos regresando a base al ser atrapados y celebración especial al dominar los 5 mapas.
 - **🎵 Repertorio navideño 8-bit con cascabeles:** 3 villancicos largos sintetizados en memoria (*Cascabeles*, *¡Feliz Navidad!* y *Deck the Halls + ¡Al Mundo Paz!*) en **Mix automático**, con vista previa en Ajustes y cambio rápido `Siguiente ⏭️` en Pausa.
 - **👥 Modo Reto por Turnos (2 a 4 jugadores) + Reto Relámpago ⚡ + Top 5:** Partida local con podio final, trivia rápida de 5 casos contra reloj para entrenar y desbloquear premios, tabla **Top 5 de la sesión** y resumen de **Tu fortaleza hoy** al terminar.
-- **♿ Accesibilidad y Tutorial animado de 7 pasos:** Bienvenida de Pac-Man, guía interactiva omitible, **Texto grande**, **Alto contraste**, **Vibración táctil**, controles **Joystick vertical** o **Deslizar horizontal**, pausa con **CONTINUAR** y bloqueo anti-trampa de dificultad durante la partida.
+- **♿ Accesibilidad y Tutorial animado de 8 pasos:** Bienvenida de Pac-Man, guía interactiva omitible (que explica todos los modos, misiones, regalos y personalización), **Texto grande**, **Alto contraste**, **Vibración táctil**, controles **Joystick vertical** o **Deslizar horizontal**, pausa con **CONTINUAR** y bloqueo anti-trampa de dificultad durante la partida.
 
 ## 🎮 Controles
 
