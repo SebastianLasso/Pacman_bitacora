@@ -674,9 +674,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.circle,
           color: Colors.yellow,
-          title: 'Come puntos y frutas',
+          title: 'Come puntos, frutas y regalos 🎁',
           body:
-              'Cada punto amarillo da +10 pts. Las frutas activan el poder para volver azules a los fantasmas y atraparlos.',
+              'Cada punto da +10 pts, las frutas activan el poder y el Regalo Navideño 🎁 congela fantasmas ❄️ o da Escudo 🛡️.',
           highContrast: highContrast,
         ),
         _tipRow(
@@ -719,7 +719,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           color: Colors.yellow,
           title: 'Pausar y Menú (con Continuar)',
           body:
-              'Pausa la partida en cualquier momento. Si sales al Menú, tu avance se guarda para volver con CONTINUAR.',
+              'Desde PAUSA puedes cambiar de villancico ⏭️, ver Misiones, estrenar premios en Personalizar o volver al Menú con CONTINUAR.',
           highContrast: highContrast,
         ),
         _tipRow(
@@ -891,7 +891,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           color: Colors.cyanAccent,
           title: 'Misiones rápidas en cada partida',
           body:
-              'Cumple objetivos como Cazador Doble, Viajero Polar o Mente Brillante para sumar puntos bonus y premios.',
+              'Toca el chip de misión en pantalla para ver las 6 misiones, sus puntos bonus y los premios que desbloquean.',
           highContrast: highContrast,
         ),
         _tipRow(
@@ -899,7 +899,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           color: Colors.amberAccent,
           title: 'Personaliza a Pac-Man por mérito',
           body:
-              'Cada gorro, máscara, color o mapa solo se desbloquea respondiendo bien tus retos o cumpliendo misiones.',
+              'Gana gorros, máscaras, colores y temas respondiendo bien tus retos. También puedes jugar en Reto por Turnos (2-4 jugadores).',
           highContrast: highContrast,
         ),
       ],

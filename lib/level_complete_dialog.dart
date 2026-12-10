@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'confetti_overlay.dart';
+import 'levels.dart';
 import 'pacman_customization.dart';
 
 void showLevelCompleteDialog(
@@ -11,12 +12,21 @@ void showLevelCompleteDialog(
   VoidCallback onNextLevel, {
   int quizStreak = 0,
   Future<void> Function()? onCustomize,
+  VoidCallback? onDiploma,
 }) {
   final name = AppSettings.playerName;
   final highContrast = AppSettings.highContrast;
-  final subtitle = name.isNotEmpty
-      ? '¡Gran trabajo, $name! Prepárate para el nivel ${level + 1}.'
-      : '¡Prepárate para el nivel ${level + 1}!';
+  final completedAllMaps = level > 0 && level % Levels.mapCount == 0;
+  final titleText = completedAllMaps
+      ? (level == Levels.mapCount
+            ? '🏆 ¡5 Mapas Dominados!'
+            : '🏆 ¡Nivel $level Dominado!')
+      : '¡Nivel $level completado!';
+  final subtitle = completedAllMaps
+      ? '¡Campeón${name.isNotEmpty ? ', $name' : ''}! Dominaste los ${Levels.mapCount} laberintos navideños. Ahora sigue el Modo Infinito (Nivel ${level + 1}).'
+      : (name.isNotEmpty
+            ? '¡Gran trabajo, $name! Prepárate para el nivel ${level + 1}.'
+            : '¡Prepárate para el nivel ${level + 1}!');
 
   showGeneralDialog<void>(
     context: context,
@@ -75,7 +85,7 @@ void showLevelCompleteDialog(
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '¡Nivel $level completado!',
+                        titleText,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.yellow,
@@ -188,6 +198,51 @@ void showLevelCompleteDialog(
                           ),
                         ),
                       ),
+                      if (completedAllMaps && onDiploma != null) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 40,
+                          child: OutlinedButton(
+                            onPressed: onDiploma,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.cyanAccent,
+                              side: BorderSide(
+                                color: Colors.cyanAccent.withAlpha(
+                                  highContrast ? 255 : 210,
+                                ),
+                                width: 1.5,
+                              ),
+                              backgroundColor: Colors.cyanAccent.withAlpha(24),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.workspace_premium_rounded,
+                                    size: 17,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Ver mi Diploma 🏆',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       if (onCustomize != null) ...[
                         const SizedBox(height: 8),
                         SizedBox(

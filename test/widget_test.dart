@@ -9,6 +9,7 @@ import 'package:Pacman_peage/game_map.dart';
 import 'package:Pacman_peage/game_screen.dart';
 import 'package:Pacman_peage/ghost.dart';
 import 'package:Pacman_peage/high_score_storage.dart';
+import 'package:Pacman_peage/level_complete_dialog.dart';
 import 'package:Pacman_peage/life_skill_dialog.dart';
 import 'package:Pacman_peage/life_skills_bank.dart';
 import 'package:Pacman_peage/main.dart';
@@ -1262,7 +1263,56 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(GameScreen), findsOneWidget);
       expect(find.text('PAUSA'), findsOneWidget);
+      // Desde PAUSA también se puede cambiar a la siguiente canción navideña.
+      expect(find.text('Cascabeles'), findsOneWidget);
+      await tester.tap(find.text('Siguiente ⏭️'));
+      await tester.pump();
+      expect(find.text('¡Feliz Navidad!'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'completar el Nivel 5 muestra celebración de 5 mapas dominados y botón directo al Diploma',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      bool diplomaOpened = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showLevelCompleteDialog(
+                  context,
+                  5,
+                  2400,
+                  () {},
+                  quizStreak: 4,
+                  onDiploma: () => diplomaOpened = true,
+                ),
+                child: const Text('Abrir nivel 5'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Abrir nivel 5'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('🏆 ¡5 Mapas Dominados!'), findsOneWidget);
+      expect(find.text('Ver mi Diploma 🏆'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Ver mi Diploma 🏆'));
+      await tester.pump();
+      expect(diplomaOpened, isTrue);
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

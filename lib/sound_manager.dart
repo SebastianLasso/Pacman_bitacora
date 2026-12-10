@@ -257,6 +257,30 @@ class SoundManager {
     }
   }
 
+  /// Avanza manualmente a la siguiente canción navideña desde Pausa (en modo
+  /// Mix o canción fija) y reproduce una muestra corta si está en pausa.
+  void nextTrack({bool previewIfPaused = false}) {
+    switch (musicMode) {
+      case ChristmasMusicMode.mix:
+        _mixTrackIndex = (_mixTrackIndex + 1) % _trackTitles.length;
+        break;
+      case ChristmasMusicMode.jingleBells:
+        musicMode = ChristmasMusicMode.merryChristmas;
+        break;
+      case ChristmasMusicMode.merryChristmas:
+        musicMode = ChristmasMusicMode.festiveCarols;
+        break;
+      case ChristmasMusicMode.festiveCarols:
+        musicMode = ChristmasMusicMode.jingleBells;
+        break;
+    }
+    if (_musicPlaying && musicEnabled) {
+      _playActiveMusicTrack();
+    } else if (previewIfPaused && musicEnabled) {
+      _previewTrackIndex(_activeTrackIndex);
+    }
+  }
+
   void toggleMusic() {
     setMusicEnabled(!musicEnabled);
     if (musicEnabled) {
@@ -266,6 +290,7 @@ class SoundManager {
 
   void startBackgroundMusic() {
     if (!musicEnabled || _musicPlaying) return;
+    stopPreview();
     _musicPlaying = true;
     _playActiveMusicTrack();
   }
@@ -320,11 +345,16 @@ class SoundManager {
       ChristmasMusicMode.merryChristmas => 1,
       ChristmasMusicMode.festiveCarols => 2,
     };
+    _previewTrackIndex(trackIdx);
+  }
+
+  void _previewTrackIndex(int trackIdx) {
+    final normalized = trackIdx % _trackTitles.length;
     unawaited(() async {
       try {
         final clip = _cachedPreviewClips.putIfAbsent(
-          trackIdx,
-          () => _buildPreviewClip(_getMusicTrackBytes(trackIdx)),
+          normalized,
+          () => _buildPreviewClip(_getMusicTrackBytes(normalized)),
         );
         final player = _previewPlayer ??=
             AudioPlayer()..setReleaseMode(ReleaseMode.stop);

@@ -361,12 +361,20 @@ class _StartScreenState extends State<StartScreen>
                               ),
                               side: BorderSide(
                                 color: Colors.amberAccent.withAlpha(
-                                  highContrast ? 255 : 170,
+                                  PacmanCustomization.hasUnseenReward ||
+                                          highContrast
+                                      ? 255
+                                      : 170,
                                 ),
+                                width: PacmanCustomization.hasUnseenReward
+                                    ? 1.8
+                                    : 1.0,
                               ),
-                              backgroundColor: highContrast
-                                  ? Colors.black
-                                  : const Color(0xFF0F1B35),
+                              backgroundColor: PacmanCustomization.hasUnseenReward
+                                  ? Colors.amberAccent.withAlpha(28)
+                                  : (highContrast
+                                        ? Colors.black
+                                        : const Color(0xFF0F1B35)),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(13),
                               ),
@@ -383,7 +391,7 @@ class _StartScreenState extends State<StartScreen>
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    'Personalizar (${PacmanCustomization.unlockedItemsCount}/${PacmanCustomization.totalUnlockableItems})',
+                                    '${PacmanCustomization.hasUnseenReward ? 'Personalizar 🎁' : 'Personalizar'} (${PacmanCustomization.unlockedItemsCount}/${PacmanCustomization.totalUnlockableItems})',
                                     style: const TextStyle(
                                       color: Colors.amberAccent,
                                       fontSize: 12.5,

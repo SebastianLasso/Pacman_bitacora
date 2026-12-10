@@ -434,6 +434,7 @@ class _GameScreenState extends State<GameScreen>
   void dispose() {
     AchievementToast.dismissCurrent();
     SoundManager.instance.stopBackgroundMusic();
+    SoundManager.instance.stopPreview();
     WidgetsBinding.instance.removeObserver(this);
     // Al salir de la partida restauramos orientación vertical para el menú.
     unawaited(
@@ -1557,6 +1558,9 @@ class _GameScreenState extends State<GameScreen>
       () => unawaited(_handleNextLevelTransition()),
       quizStreak: quizStreak,
       onCustomize: _openCustomizeInGame,
+      onDiploma: () => unawaited(
+        showLifeSkillsDiplomaDialog(context, currentScore: score),
+      ),
     );
   }
 
@@ -2166,6 +2170,56 @@ class _GameScreenState extends State<GameScreen>
     }
 
     return const SizedBox.shrink();
+  }
+
+  void _nextChristmasSong() {
+    HapticsManager.selection();
+    SoundManager.instance.nextTrack(previewIfPaused: userPaused);
+    setState(() {});
+  }
+
+  Widget _buildGiftStatusBadges() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (freezeGhostsMsRemaining > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black.withAlpha(205),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.cyanAccent, width: 1.4),
+            ),
+            child: Text(
+              '❄️ CONGELADOS ${(freezeGhostsMsRemaining / 1000).toStringAsFixed(1)}s',
+              style: const TextStyle(
+                color: Colors.cyanAccent,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        if (hasChristmasShield)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black.withAlpha(205),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.greenAccent, width: 1.4),
+            ),
+            child: const Text(
+              '🛡️ Escudo listo',
+              style: TextStyle(
+                color: Colors.greenAccent,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildPowerBar() {
@@ -2850,15 +2904,30 @@ class _GameScreenState extends State<GameScreen>
                       ),
                     );
                   }
-                  if (frightenedMsRemaining > 0 &&
-                      !userPaused &&
+                  if (!userPaused &&
                       !questionActive &&
-                      gameRunning) {
+                      gameRunning &&
+                      (frightenedMsRemaining > 0 ||
+                          freezeGhostsMsRemaining > 0 ||
+                          hasChristmasShield)) {
                     return Align(
                       alignment: Alignment.topCenter,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                        child: IgnorePointer(child: _buildPowerBar()),
+                        child: IgnorePointer(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (frightenedMsRemaining > 0) _buildPowerBar(),
+                              if (freezeGhostsMsRemaining > 0 ||
+                                  hasChristmasShield) ...[
+                                if (frightenedMsRemaining > 0)
+                                  const SizedBox(height: 4),
+                                _buildGiftStatusBadges(),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   }
@@ -3043,6 +3112,63 @@ class _GameScreenState extends State<GameScreen>
                               ),
                             ],
                           ),
+                          if (AppSettings.musicEnabled) ...[
+                            const SizedBox(height: 7),
+                            Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: _nextChristmasSong,
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF101B35),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: Colors.greenAccent.withAlpha(165),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.music_note_rounded,
+                                        color: Colors.greenAccent,
+                                        size: 13.5,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          SoundManager
+                                              .instance
+                                              .currentTrackTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'Siguiente ⏭️',
+                                        style: TextStyle(
+                                          color: Colors.greenAccent,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
