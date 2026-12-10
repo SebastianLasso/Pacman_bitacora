@@ -5,14 +5,21 @@ import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'high_score_storage.dart';
+import 'missions_manager.dart';
 import 'onboarding_screen.dart';
+import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
 import 'skills_progress_storage.dart';
+import 'sound_manager.dart';
 import 'start_screen.dart';
 
 /// Restablece configuraciones y progreso a sus valores normales al abrir la app
 /// o el enlace desde cero, para que cada inicio empiece limpio.
 Future<void> resetSessionStateOnLaunch() async {
+  PacmanCustomization.resetAll();
+  MissionsManager.resetAll();
+  SessionStats.resetAll();
+  SoundManager.instance.stopBackgroundMusic();
   await Future.wait([
     AppSettings.resetAll(),
     HighScoreStorage.resetAll(),

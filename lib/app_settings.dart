@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'sound_manager.dart';
+
 enum ControlMode {
   pad(
     label: 'Joystick',
@@ -73,6 +75,7 @@ class AppSettings {
   static const _kLargeText = 'settings_large_text';
   static const _kHighContrast = 'settings_high_contrast';
   static const _kHaptics = 'settings_haptics';
+  static const _kMusicEnabled = 'settings_music_enabled';
   static const _kPlayerName = 'settings_player_name';
   static const _kShowTutorialOnStart = 'settings_show_tutorial_on_start_v2';
 
@@ -85,6 +88,7 @@ class AppSettings {
   static bool largeText = false;
   static bool highContrast = false;
   static bool hapticsEnabled = true;
+  static bool musicEnabled = true;
   static String playerName = '';
   static bool showTutorialOnStart = true;
 
@@ -112,6 +116,8 @@ class AppSettings {
       largeText = prefs.getBool(_kLargeText) ?? largeText;
       highContrast = prefs.getBool(_kHighContrast) ?? highContrast;
       hapticsEnabled = prefs.getBool(_kHaptics) ?? hapticsEnabled;
+      musicEnabled = prefs.getBool(_kMusicEnabled) ?? musicEnabled;
+      SoundManager.instance.setMusicEnabled(musicEnabled);
       playerName = prefs.getString(_kPlayerName) ?? playerName;
       showTutorialOnStart =
           prefs.getBool(_kShowTutorialOnStart) ?? showTutorialOnStart;
@@ -127,6 +133,7 @@ class AppSettings {
     bool? newLargeText,
     bool? newHighContrast,
     bool? newHapticsEnabled,
+    bool? newMusicEnabled,
     String? newPlayerName,
     bool? newShowTutorialOnStart,
   }) async {
@@ -135,6 +142,10 @@ class AppSettings {
     if (newLargeText != null) largeText = newLargeText;
     if (newHighContrast != null) highContrast = newHighContrast;
     if (newHapticsEnabled != null) hapticsEnabled = newHapticsEnabled;
+    if (newMusicEnabled != null) {
+      musicEnabled = newMusicEnabled;
+      SoundManager.instance.setMusicEnabled(musicEnabled);
+    }
     if (newPlayerName != null) playerName = newPlayerName.trim();
     if (newShowTutorialOnStart != null) {
       showTutorialOnStart = newShowTutorialOnStart;
@@ -148,6 +159,7 @@ class AppSettings {
       await prefs.setBool(_kLargeText, largeText);
       await prefs.setBool(_kHighContrast, highContrast);
       await prefs.setBool(_kHaptics, hapticsEnabled);
+      await prefs.setBool(_kMusicEnabled, musicEnabled);
       await prefs.setString(_kPlayerName, playerName);
       await prefs.setBool(_kShowTutorialOnStart, showTutorialOnStart);
     } catch (_) {
@@ -167,6 +179,8 @@ class AppSettings {
     largeText = false;
     highContrast = false;
     hapticsEnabled = true;
+    musicEnabled = true;
+    SoundManager.instance.setMusicEnabled(true);
     playerName = '';
     showTutorialOnStart = true;
     _notify();
@@ -179,6 +193,7 @@ class AppSettings {
         prefs.remove(_kLargeText),
         prefs.remove(_kHighContrast),
         prefs.remove(_kHaptics),
+        prefs.remove(_kMusicEnabled),
         prefs.remove(_kPlayerName),
         prefs.remove(_kShowTutorialOnStart),
         prefs.remove('settings_show_tutorial_on_start'),
@@ -194,6 +209,8 @@ class AppSettings {
     largeText = false;
     highContrast = false;
     hapticsEnabled = true;
+    musicEnabled = true;
+    SoundManager.instance.setMusicEnabled(true);
     playerName = '';
     showTutorialOnStart = showTutorial;
     _notify();

@@ -7,11 +7,12 @@ import 'constants.dart';
 class Levels {
   Levels._();
 
-  // Los 3 mapas rotan: nivel 1 usa el mapa 0, nivel 2 el mapa 1, nivel 3 el
-  // mapa 2, nivel 4 vuelve al mapa 0 (pero más difícil), y así sucesivamente.
+  // Los 5 mapas rotan: niveles 1..5 usan cada uno un laberinto distinto
+  // (incluyendo doble portal cian 6 y naranja 7 en niveles 4 y 5), y desde el
+  // nivel 6 rotan con mayor dificultad progresiva.
   //
-  // Valores de celda: 1 = pared, 2 = punto normal. Ya no hay frutas (3) fijas
-  // en el mapa: aparecen dinámicamente durante la partida (ver game_screen.dart).
+  // Valores de celda: 1 = pared, 2 = punto normal, 6 = portal cian, 7 = portal naranja.
+  // Ya no hay frutas (3) fijas en el mapa: aparecen dinámicamente durante la partida.
   static const List<List<List<int>>> _layouts = [
     // Mapa 1: laberinto clásico.
     [
@@ -50,12 +51,35 @@ class Levels {
       [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     ],
+    // Mapa 4: Doble portal — laterales cian (6) + diagonales naranja (7).
+    [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 2, 2, 7, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1],
+      [1, 2, 1, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 2, 1],
+      [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+      [1, 6, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 6, 1],
+      [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+      [1, 2, 1, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 2, 1],
+      [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 7, 2, 2, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+    // Mapa 5: Fortaleza Navideña con cámara central y doble portal en cruz (6 y 7).
+    [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 2, 2, 2, 2, 2, 2, 6, 2, 2, 2, 2, 2, 2, 1],
+      [1, 2, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 2, 1],
+      [1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 1],
+      [1, 7, 2, 2, 1, 2, 1, 2, 1, 2, 1, 2, 2, 7, 1],
+      [1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 1],
+      [1, 2, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 2, 1],
+      [1, 2, 2, 2, 2, 2, 2, 6, 2, 2, 2, 2, 2, 2, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
   ];
 
   static int get mapCount => _layouts.length;
 
   /// Puntos de aparición válidos para los fantasmas según el mapa del nivel.
-  /// Evita que aparezcan dentro del obstáculo central del Mapa 3.
   static List<List<double>> ghostStartsForLevel(int level) {
     final mapIndex = (level - 1) % _layouts.length;
     if (mapIndex == 2) {
@@ -63,6 +87,22 @@ class Levels {
         [5, 3],
         [9, 3],
         [7, 7],
+      ];
+    }
+    if (mapIndex == 3) {
+      return const [
+        [5, 3],
+        [9, 3],
+        [7, 5],
+        [7, 7],
+      ];
+    }
+    if (mapIndex == 4) {
+      return const [
+        [5, 3],
+        [9, 3],
+        [7, 4],
+        [7, 5],
       ];
     }
     return const [

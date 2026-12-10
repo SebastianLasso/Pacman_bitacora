@@ -6,6 +6,8 @@ import 'constants.dart';
 import 'effects.dart';
 import 'game_map.dart';
 import 'ghost.dart';
+import 'pacman_avatar_painter.dart';
+import 'pacman_customization.dart';
 
 /// Estado mutable de renderizado actualizado en el loop a 60/120 Hz.
 /// Permite repintar solo el Canvas mediante `Listenable` sin reconstruir
@@ -58,12 +60,20 @@ class GamePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cellWidth = size.width / kMapWidth;
     final cellHeight = size.height / kMapHeight;
+    final theme = PacmanCustomization.selectedTheme;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isChristmas = theme == MazeTheme.christmas;
 
-    // Fondo negro
+    // Fondo temático (negro puro en alto contraste)
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = Colors.black,
+      Paint()..color = highContrast ? Colors.black : theme.backgroundColor,
     );
+
+    // Nieve festiva suave detrás de los personajes en temas invernales/navideños
+    if (theme.festiveSnow && !highContrast) {
+      drawFestiveSnow(canvas, size, nowMs, count: 24, opacityScale: 0.72);
+    }
 
     // Dibujar el mapa
     for (int y = 0; y < kMapHeight; y++) {
@@ -76,15 +86,17 @@ class GamePainter extends CustomPainter {
         );
 
         switch (GameMap.layout[y][x]) {
-          case 1: // Pared
+          case 1: // Pared temática
             final wallPaint = Paint()
-              ..color = highContrast ? const Color(0xFF0D47A1) : kWallColor;
+              ..color = highContrast
+                  ? const Color(0xFF0D47A1)
+                  : theme.wallColor;
             canvas.drawRect(rect, wallPaint);
 
             final borderPaint = Paint()
               ..color = highContrast
                   ? const Color(0xFF80D8FF)
-                  : kWallBorderColor;
+                  : theme.wallBorderColor;
             final thickness = highContrast ? 2.6 : 2.0;
             canvas.drawRect(
               Rect.fromLTWH(rect.left, rect.top, rect.width, thickness),
@@ -94,13 +106,42 @@ class GamePainter extends CustomPainter {
               Rect.fromLTWH(rect.left, rect.top, thickness, rect.height),
               borderPaint,
             );
+
+            // Lucecitas navideñas parpadeantes y copito de nieve en el tema Navidad
+            if (isChristmas && !highContrast && (x + y) % 3 == 0) {
+              const bulbColors = [
+                Color(0xFFFF5252),
+                Color(0xFFFFD740),
+                Color(0xFF69F0AE),
+                Color(0xFF40C4FF),
+              ];
+              final phase = ((nowMs ~/ 450) + x + y) % bulbColors.length;
+              final bulbColor = bulbColors[phase];
+              final bulbCenter = Offset(
+                rect.center.dx,
+                rect.top + rect.height * 0.52,
+              );
+              canvas.drawCircle(
+                bulbCenter,
+                cellWidth * 0.13,
+                Paint()..color = bulbColor.withAlpha(70),
+              );
+              canvas.drawCircle(
+                bulbCenter,
+                cellWidth * 0.065,
+                Paint()..color = bulbColor,
+              );
+            }
             break;
 
           case 2: // Punto normal
             canvas.drawCircle(
               rect.center,
               cellWidth * (highContrast ? 0.13 : 0.1),
-              Paint()..color = highContrast ? const Color(0xFFFFFF8D) : kDotColor,
+              Paint()
+                ..color = highContrast
+                    ? const Color(0xFFFFFF8D)
+                    : theme.dotColor,
             );
             break;
 
@@ -302,7 +343,7 @@ class GamePainter extends CustomPainter {
   }
 
   // ---------------------------------------------------------------------
-  // Pac-Man
+  // Pac-Man personalizado (color, sombrero y máscara)
   // ---------------------------------------------------------------------
 
   void _drawPacman(Canvas canvas, double cellWidth, double cellHeight) {
@@ -310,133 +351,22 @@ class GamePainter extends CustomPainter {
       (pacmanX + 0.5) * cellWidth,
       (pacmanY + 0.5) * cellHeight,
     );
-    final baseRadius = min(cellWidth, cellHeight) * 0.47;
-    final dying = dyingProgress > 0;
-
-    double radius = baseRadius;
-    double angle = facingAngle;
-    double mouthHalf;
-    int alpha = 255;
-
-    if (dying) {
-      // Muerte: gira una vuelta completa mientras la boca se abre hasta que
-      // el cuerpo desaparece, y se va desvaneciendo al final.
-      final p = min(1.0, dyingProgress);
-      mouthHalf = p * pi * 0.97;
-      angle = -pi / 2 + p * pi * 2;
-      radius = baseRadius * (1 - 0.3 * p);
-      final fade = p < 0.7 ? 1.0 : max(0.0, 1 - (p - 0.7) / 0.3);
-      alpha = (255 * fade).round();
-    } else {
-      mouthHalf = 0.04 + mouthOpenness * 0.62;
-    }
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(angle);
-
-    final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
-
-    // Resplandor suave alrededor de Pac-Man (en Super Poder cambia de colores)
-    final isRainbow = superPowerActive && !dying;
-    final hue = (rainbowMs * 0.30) % 360.0;
-    final rainbowMain = HSVColor.fromAHSV(1.0, hue, 0.92, 1.0).toColor();
-    final rainbowHighlight = HSVColor.fromAHSV(
-      1.0,
-      (hue + 40) % 360.0,
-      0.55,
-      1.0,
-    ).toColor();
-    final rainbowShadow = HSVColor.fromAHSV(
-      1.0,
-      (hue + 315) % 360.0,
-      1.0,
-      0.92,
-    ).toColor();
-
-    if (!dying) {
-      final glow = Paint()
-        ..color = (isRainbow ? rainbowMain : kPacmanColor).withAlpha(
-          isRainbow ? 125 : 50,
-        )
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          radius * (isRainbow ? 0.55 : 0.35),
-        );
-      canvas.drawCircle(
-        Offset.zero,
-        radius * (isRainbow ? 1.42 : 1.25),
-        glow,
-      );
-    }
-
-    // Cuerpo con degradado radial (luz arriba a la izquierda). En Super Poder
-    // Pac-Man brilla y cambia dinámicamente de colores arcoíris.
-    final bodyPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.35, -0.4),
-        radius: 1.0,
-        colors: isRainbow
-            ? [rainbowHighlight, rainbowMain, rainbowShadow]
-            : const [Color(0xFFFFF9C4), Colors.yellow, Color(0xFFFFA000)],
-        stops: const [0.0, 0.55, 1.0],
-        transform: GradientRotation(-angle),
-      ).createShader(rect);
-
-    if (dying) {
-      bodyPaint.colorFilter = ColorFilter.mode(
-        Color.fromARGB(alpha, 255, 255, 255),
-        BlendMode.modulate,
-      );
-    }
-
-    canvas.drawArc(rect, mouthHalf, 2 * pi - mouthHalf * 2, true, bodyPaint);
-    if (highContrast && !dying) {
-      canvas.drawArc(
-        rect,
-        mouthHalf,
-        2 * pi - mouthHalf * 2,
-        true,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
-      );
-    }
-    canvas.restore();
-
-    // Ojo (se dibuja sin rotar). Su posición depende de hacia dónde mira
-    // Pac-Man para que nunca quede metido en la boca:
-    //  - mirando a los lados o hacia abajo: arriba, un poco hacia el frente;
-    //  - mirando hacia arriba: a un costado, a media altura.
-    if (!dying) {
-      final cosA = cos(facingAngle);
-      final sinA = sin(facingAngle);
-      final u = max(0.0, -sinA); // 0 = no mira hacia arriba, 1 = de lleno
-      final ex = 0.25 * cosA + 1.0 * u;
-      final ey = 0.25 * sinA - 0.85 * (1 - u) + 0.16 * u;
-      final eyeCenter = center + Offset(ex, ey) * (radius * 0.55);
-
-      canvas.drawCircle(eyeCenter, radius * 0.2, Paint()..color = kEyeColor);
-      canvas.drawCircle(
-        eyeCenter + Offset(-radius * 0.06, -radius * 0.07),
-        radius * 0.06,
-        Paint()..color = Colors.white.withAlpha(210),
-      );
-
-      // Escudo breve de seguridad tras responder una pregunta.
-      if (invulnerableMsRemaining > 0) {
-        final flash = (invulnerableMsRemaining ~/ 120) % 2 == 0;
-        canvas.drawCircle(
-          center,
-          radius * 1.32,
-          Paint()
-            ..color = Colors.cyanAccent.withAlpha(flash ? 185 : 90)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.2,
-        );
-      }
-    }
+    final baseRadius = min(cellWidth, cellHeight) * 0.45;
+    drawCustomizedPacman(
+      canvas,
+      center: center,
+      baseRadius: baseRadius,
+      facingAngle: facingAngle,
+      mouthOpenness: mouthOpenness,
+      colorSkin: PacmanCustomization.selectedColor,
+      hat: PacmanCustomization.selectedHat,
+      mask: PacmanCustomization.selectedMask,
+      superPowerActive: superPowerActive,
+      rainbowMs: rainbowMs,
+      highContrast: highContrast,
+      dyingProgress: dyingProgress,
+      invulnerableMsRemaining: invulnerableMsRemaining,
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -590,6 +520,15 @@ class GamePainter extends CustomPainter {
           Offset(rect.center.dx + cellWidth * 0.15, rect.center.dy),
           cellWidth * 0.06,
           eyeWhite,
+        );
+      }
+
+      // Gorrito navideño en todos los fantasmas (Edición Navidad 🎅)
+      if (PacmanCustomization.selectedTheme.ghostSantaHats) {
+        drawSantaHatOnGhost(
+          canvas,
+          Offset(rect.center.dx, top),
+          radius * 0.86,
         );
       }
     }

@@ -12,11 +12,14 @@ class SoundManager {
   static final SoundManager instance = SoundManager._();
 
   bool muted = false;
+  bool musicEnabled = true;
+  bool _musicPlaying = false;
   bool _chompToggle = false;
   DateTime _lastChompTime = DateTime.fromMillisecondsSinceEpoch(0);
 
   AudioPlayer? _chompPlayer;
   AudioPlayer? _sfxPlayer;
+  AudioPlayer? _musicPlayer;
 
   late final Uint8List _chompA = _buildSweepWav(
     startHz: 260,
@@ -116,14 +119,69 @@ class SoundManager {
     volume: 0.40,
   );
 
+  late final Uint8List _missionCompleteWav = _buildMelodyWav(
+    notesHz: [587, 740, 880, 1175],
+    noteMs: 75,
+    volume: 0.36,
+  );
+
+  late final Uint8List _rewardUnlockWav = _buildMelodyWav(
+    notesHz: [523, 659, 784, 1047, 1319],
+    noteMs: 80,
+    volume: 0.38,
+  );
+
+  /// Melodía retro navideña 8-bit sintetizada en memoria (sin archivos externos).
+  late final Uint8List _christmasMusicLoopWav = _buildChristmasChiptuneWav();
+
   void toggleMuted() {
     muted = !muted;
     if (muted) {
-      unawaited(_stopAll());
+      unawaited(_stopSfx());
     }
   }
 
-  Future<void> _stopAll() async {
+  void setMusicEnabled(bool enabled) {
+    musicEnabled = enabled;
+    if (!enabled) {
+      stopBackgroundMusic();
+    }
+  }
+
+  void toggleMusic() {
+    setMusicEnabled(!musicEnabled);
+    if (musicEnabled) {
+      startBackgroundMusic();
+    }
+  }
+
+  void startBackgroundMusic() {
+    if (!musicEnabled || _musicPlaying) return;
+    _musicPlaying = true;
+    unawaited(() async {
+      try {
+        final player = _musicPlayer ??=
+            AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+        await player.stop();
+        await player.play(
+          BytesSource(_christmasMusicLoopWav, mimeType: 'audio/wav'),
+        );
+      } catch (_) {
+        _musicPlaying = false;
+      }
+    }());
+  }
+
+  void stopBackgroundMusic() {
+    _musicPlaying = false;
+    unawaited(() async {
+      try {
+        await _musicPlayer?.stop();
+      } catch (_) {}
+    }());
+  }
+
+  Future<void> _stopSfx() async {
     try {
       await _chompPlayer?.stop();
       await _sfxPlayer?.stop();
@@ -187,6 +245,10 @@ class SoundManager {
 
   void playSuperPower() => _play(_superPowerWav, isChomp: false);
 
+  void playMissionComplete() => _play(_missionCompleteWav, isChomp: false);
+
+  void playRewardUnlock() => _play(_rewardUnlockWav, isChomp: false);
+
   // -------------------------------------------------------------------
   // Generador PCM WAV (16-bit mono, 22050 Hz)
   // -------------------------------------------------------------------
@@ -241,6 +303,66 @@ class SoundManager {
             .clamp(-32768, 32767);
       }
     }
+    return _encodeWav(samples);
+  }
+
+  /// Melodía chiptune navideña 8-bit alegre (Jingle Bells retro con bajo suave).
+  static Uint8List _buildChristmasChiptuneWav() {
+    // 0 = silencio; frecuencias en Hz (escala de Do mayor).
+    const e5 = 659.25;
+    const g5 = 783.99;
+    const c5 = 523.25;
+    const d5 = 587.33;
+    const f5 = 698.46;
+    const c3 = 130.81;
+    const f3 = 174.61;
+    const g3 = 196.00;
+
+    const melody = <double>[
+      e5, e5, e5, 0, e5, e5, e5, 0,
+      e5, g5, c5, d5, e5, 0, 0, 0,
+      f5, f5, f5, f5, f5, e5, e5, e5,
+      e5, d5, d5, e5, d5, 0, g5, 0,
+    ];
+    const bass = <double>[
+      c3, 0, g3, 0, c3, 0, g3, 0,
+      c3, 0, g3, 0, c3, 0, g3, 0,
+      f3, 0, c3, 0, c3, 0, g3, 0,
+      g3, 0, g3, 0, g3, 0, g3, 0,
+    ];
+
+    const stepMs = 195;
+    final samplesPerStep = (_sampleRate * stepMs / 1000).round();
+    final totalSamples = samplesPerStep * melody.length;
+    final samples = Int16List(totalSamples);
+
+    for (int step = 0; step < melody.length; step++) {
+      final leadHz = melody[step];
+      final bassHz = bass[step];
+      double leadPhase = 0;
+      double bassPhase = 0;
+      final offset = step * samplesPerStep;
+
+      for (int i = 0; i < samplesPerStep; i++) {
+        final t = i / samplesPerStep;
+        final env = _envelope(t);
+        double sample = 0;
+
+        if (leadHz > 0) {
+          leadPhase += 2 * pi * leadHz / _sampleRate;
+          // Onda chiptune suave (mezcla seno + cuadrada)
+          final sq = sin(leadPhase) >= 0 ? 1.0 : -1.0;
+          sample += (0.68 * sin(leadPhase) + 0.32 * sq) * 0.11 * env;
+        }
+        if (bassHz > 0) {
+          bassPhase += 2 * pi * bassHz / _sampleRate;
+          sample += sin(bassPhase) * 0.065 * env;
+        }
+
+        samples[offset + i] = (sample * 32767).round().clamp(-32768, 32767);
+      }
+    }
+
     return _encodeWav(samples);
   }
 

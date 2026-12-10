@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'achievement_toast.dart';
 import 'app_settings.dart';
 import 'constants.dart';
+import 'diploma_dialog.dart';
 import 'effects.dart';
 import 'game_map.dart';
 import 'game_painter.dart';
@@ -19,6 +20,9 @@ import 'levels.dart';
 import 'life_skill_dialog.dart';
 import 'life_skills_bank.dart';
 import 'lose_dialog.dart';
+import 'missions_manager.dart';
+import 'multiplayer_screen.dart';
+import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
 import 'score_display.dart';
 import 'settings_dialog.dart';
@@ -28,11 +32,17 @@ import 'sound_manager.dart';
 class GameScreen extends StatefulWidget {
   final int initialQuizStreak;
   final SavedGameState? savedState;
+  final String? turnPlayerName;
+  final int? turnStartingLives;
+  final GameDifficulty? turnDifficulty;
 
   const GameScreen({
     super.key,
     this.initialQuizStreak = 0,
     this.savedState,
+    this.turnPlayerName,
+    this.turnStartingLives,
+    this.turnDifficulty,
   });
 
   @override
@@ -43,6 +53,10 @@ class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int level = 1;
   GameDifficulty _sessionDifficulty = AppSettings.difficulty;
+
+  bool get _isTurnMode => widget.turnPlayerName != null;
+  int _turnGhostsCaught = 0;
+  int _turnCorrectQuizzes = 0;
 
   double pacmanX = GameMap.pacmanStart[0];
   double pacmanY = GameMap.pacmanStart[1];
@@ -139,9 +153,12 @@ class _GameScreenState extends State<GameScreen>
     unawaited(_loadHighScore());
     if (widget.savedState != null) {
       _restoreFromSavedState(widget.savedState!);
+      SessionStats.recordLevel(level);
     } else {
-      _sessionDifficulty = AppSettings.difficulty;
+      _sessionDifficulty = widget.turnDifficulty ?? AppSettings.difficulty;
+      lives = widget.turnStartingLives ?? kStartingLives;
       quizStreak = widget.initialQuizStreak;
+      SessionStats.recordLevel(level);
       GameMap.loadLevel(level, _rand);
       ghosts = _createGhosts();
       ghostProjectiles.clear();
@@ -328,6 +345,7 @@ class _GameScreenState extends State<GameScreen>
           !_awaitingLandscapeStart &&
           !userPaused &&
           !questionActive) {
+        SoundManager.instance.stopBackgroundMusic();
         setState(() {
           userPaused = true;
           _lastTickElapsed = null;
@@ -367,6 +385,7 @@ class _GameScreenState extends State<GameScreen>
     if (!_ticker.isActive) {
       _ticker.start();
     }
+    SoundManager.instance.startBackgroundMusic();
   }
 
   void _stopLoop() {
@@ -379,6 +398,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void dispose() {
     AchievementToast.dismissCurrent();
+    SoundManager.instance.stopBackgroundMusic();
     WidgetsBinding.instance.removeObserver(this);
     // Al salir de la partida restauramos orientación vertical para el menú.
     unawaited(
@@ -392,19 +412,23 @@ class _GameScreenState extends State<GameScreen>
 
   /// Reinicio completo: vuelve al nivel 1 con puntaje y vidas en cero.
   void resetGame() {
+    if (_isTurnMode) return;
     _stopLoop();
     unawaited(SavedGameStorage.clear());
     setState(() {
       _awaitingLandscapeStart = false;
-      _sessionDifficulty = AppSettings.difficulty;
+      _sessionDifficulty = widget.turnDifficulty ?? AppSettings.difficulty;
       level = 1;
+      SessionStats.recordLevel(level);
       GameMap.loadLevel(level, _rand);
       pacmanX = GameMap.pacmanStart[0];
       pacmanY = GameMap.pacmanStart[1];
       direction = 'right';
       nextDirection = 'right';
       score = 0;
-      lives = kStartingLives;
+      lives = widget.turnStartingLives ?? kStartingLives;
+      _turnGhostsCaught = 0;
+      _turnCorrectQuizzes = 0;
       frightenedMsRemaining = 0;
       _frightenedMaxMs = _frightenedDurationMs;
       superPowerActive = false;
@@ -431,6 +455,7 @@ class _GameScreenState extends State<GameScreen>
     _stopLoop();
     setState(() {
       level += 1;
+      SessionStats.recordLevel(level);
       GameMap.loadLevel(level, _rand);
       pacmanX = GameMap.pacmanStart[0];
       pacmanY = GameMap.pacmanStart[1];
@@ -508,6 +533,7 @@ class _GameScreenState extends State<GameScreen>
     Color? bonusColor;
     if (correct) {
       quizStreak += 1;
+      _turnCorrectQuizzes += 1;
       if (needsLife) {
         lives += 1;
         bonusMessage = '+1 ❤️ VIDA';
@@ -525,10 +551,17 @@ class _GameScreenState extends State<GameScreen>
       quizStreak = 0;
     }
 
+    final completedMissions = MissionsManager.onQuizAnswered(
+      correct: correct,
+      currentStreak: quizStreak,
+    );
+    _handleCompletedMissions(completedMissions, deferToast: true);
+
     _startNextLevel(bonusMessage: bonusMessage, bonusColor: bonusColor);
-    if (unlocked != null) {
-      AchievementToast.show(context, unlocked);
-    }
+    _showQuizResultNotifications(
+      unlockedAchievement: unlocked,
+      completedMissions: completedMissions,
+    );
   }
 
   void _resetVisualState() {
@@ -574,6 +607,7 @@ class _GameScreenState extends State<GameScreen>
     // Animación de muerte: todo lo demás queda congelado.
     if (dying) {
       _updateDeath(deltaMs);
+      if (!mounted) return;
       _notifyCanvas();
       if (gameRunning != prevRunning || lives != prevLives) {
         setState(() {});
@@ -753,6 +787,7 @@ class _GameScreenState extends State<GameScreen>
             pacmanTeleportCooldownMs = 500;
             SoundManager.instance.playTeleport();
             HapticsManager.light();
+            _handleCompletedMissions(MissionsManager.onPortalUsed());
             _spawnBurst(
               pacmanX,
               pacmanY,
@@ -892,6 +927,7 @@ class _GameScreenState extends State<GameScreen>
 
       if (correct) {
         quizStreak += 1;
+        _turnCorrectQuizzes += 1;
         final streakBonus = quizStreak >= 2
             ? min(100, (quizStreak - 1) * 25)
             : 0;
@@ -945,14 +981,135 @@ class _GameScreenState extends State<GameScreen>
         );
       }
 
+      final completedMissions = MissionsManager.onQuizAnswered(
+        correct: correct,
+        currentStreak: quizStreak,
+      );
+      _handleCompletedMissions(completedMissions, deferToast: true);
       _checkLevelComplete();
       _syncRenderData();
+      _pendingQuizMissions = completedMissions;
     });
     _frameNotifier.value++;
-    if (unlocked != null) {
-      AchievementToast.show(context, unlocked);
-    }
+    _showQuizResultNotifications(
+      unlockedAchievement: unlocked,
+      completedMissions: _pendingQuizMissions,
+    );
+    _pendingQuizMissions = const [];
     _focusNode.requestFocus();
+  }
+
+  List<GameMission> _pendingQuizMissions = const [];
+
+  void _handleCompletedMissions(
+    List<GameMission> completed, {
+    bool deferToast = false,
+  }) {
+    if (completed.isEmpty) return;
+    int totalBonus = 0;
+    for (final m in completed) {
+      totalBonus += m.bonusPoints;
+    }
+    score += totalBonus;
+    if (score > highScore) {
+      highScore = score;
+      unawaited(HighScoreStorage.saveIfHigher(score));
+    }
+    SoundManager.instance.playMissionComplete();
+    HapticsManager.medium();
+    _spawnText(
+      pacmanX + 0.5,
+      pacmanY + 0.1,
+      '🎯 +$totalBonus',
+      Colors.amberAccent,
+      scale: 1.0,
+      lifeMs: 1050,
+    );
+    if (!deferToast && mounted) {
+      final newRewards = PacmanCustomization.collectNewlyUnlockedRewards();
+      final first = completed.first;
+      final rewardNote = newRewards.isNotEmpty
+          ? ' 🎁 ¡Premio desbloqueado: ${newRewards.first.name}!'
+          : '';
+      if (newRewards.isNotEmpty) {
+        SoundManager.instance.playRewardUnlock();
+      }
+      AchievementToast.show(
+        context,
+        SkillAchievement(
+          badge: 'MISIÓN CUMPLIDA 🎯 (+${first.bonusPoints} pts)',
+          title: first.title,
+          meaning: '${first.description}.$rewardNote',
+          icon: first.icon,
+          color: first.color,
+        ),
+      );
+    }
+  }
+
+  void _showQuizResultNotifications({
+    required SkillAchievement? unlockedAchievement,
+    required List<GameMission> completedMissions,
+  }) {
+    if (!mounted) return;
+    final newRewards = PacmanCustomization.collectNewlyUnlockedRewards();
+    if (newRewards.isNotEmpty) {
+      SoundManager.instance.playRewardUnlock();
+    }
+
+    if (unlockedAchievement != null) {
+      final extraReward = newRewards.isNotEmpty
+          ? ' 🎁 ¡Premio para Pac-Man: ${newRewards.map((r) => r.name).join(', ')}!'
+          : '';
+      AchievementToast.show(
+        context,
+        extraReward.isEmpty
+            ? unlockedAchievement
+            : SkillAchievement(
+                badge: unlockedAchievement.badge,
+                title: unlockedAchievement.title,
+                meaning: '${unlockedAchievement.meaning}$extraReward',
+                icon: unlockedAchievement.icon,
+                color: unlockedAchievement.color,
+              ),
+      );
+      return;
+    }
+
+    if (completedMissions.isNotEmpty) {
+      final first = completedMissions.first;
+      final rewardNote = newRewards.isNotEmpty
+          ? ' 🎁 ¡Premio desbloqueado: ${newRewards.first.name}!'
+          : '';
+      AchievementToast.show(
+        context,
+        SkillAchievement(
+          badge: 'MISIÓN CUMPLIDA 🎯 (+${first.bonusPoints} pts)',
+          title: first.title,
+          meaning: '${first.description}.$rewardNote',
+          icon: first.icon,
+          color: first.color,
+        ),
+      );
+      return;
+    }
+
+    if (newRewards.isNotEmpty) {
+      final first = newRewards.first;
+      final extra = newRewards.length > 1
+          ? ' (+${newRewards.length - 1} más en Personalizar)'
+          : ' — ¡Equípalo en Personalizar!';
+      AchievementToast.show(
+        context,
+        SkillAchievement(
+          badge: '🎁 ¡PREMIO DESBLOQUEADO!',
+          title: '${first.category}: ${first.name}',
+          meaning: 'Ganado por responder bien tus retos$extra',
+          icon: first.icon,
+          color: first.color,
+        ),
+      );
+    }
   }
 
   // --- Efectos ------------------------------------------------------------
@@ -1187,6 +1344,7 @@ class _GameScreenState extends State<GameScreen>
 
     gameRunning = false;
     _stopLoop();
+    _handleCompletedMissions(MissionsManager.onLevelCleared(level));
     if (score > highScore) {
       highScore = score;
       unawaited(HighScoreStorage.saveIfHigher(score));
@@ -1234,6 +1392,10 @@ class _GameScreenState extends State<GameScreen>
             lifeMs: 950,
           );
           g.defeat();
+          _turnGhostsCaught += 1;
+          _handleCompletedMissions(
+            MissionsManager.onGhostCaught(comboInPower: ghostComboCount),
+          );
           if (_allGhostsEaten && fruitX != null) {
             _despawnFruit(eaten: false);
           }
@@ -1348,6 +1510,23 @@ class _GameScreenState extends State<GameScreen>
       floatingTexts.clear();
       gameRunning = false;
       _stopLoop();
+      SoundManager.instance.stopBackgroundMusic();
+      if (_isTurnMode) {
+        if (score > highScore) {
+          highScore = score;
+          unawaited(HighScoreStorage.saveIfHigher(score));
+        }
+        Navigator.of(context).pop(
+          TurnResult(
+            playerName: widget.turnPlayerName!,
+            score: score,
+            levelReached: level,
+            ghostsCaught: _turnGhostsCaught,
+            correctQuizzes: _turnCorrectQuizzes,
+          ),
+        );
+        return;
+      }
       unawaited(SavedGameStorage.clear());
       final isNewRecord = score > 0 && score > highScore;
       if (isNewRecord) {
@@ -1361,6 +1540,9 @@ class _GameScreenState extends State<GameScreen>
         highScore: highScore,
         isNewRecord: isNewRecord,
         onMenu: () => _returnToMenu(saveProgress: false),
+        onDiploma: () => unawaited(
+          showLifeSkillsDiplomaDialog(context, currentScore: score),
+        ),
       );
       return;
     }
@@ -1419,6 +1601,11 @@ class _GameScreenState extends State<GameScreen>
       userPaused = !userPaused;
       _lastTickElapsed = null;
     });
+    if (userPaused) {
+      SoundManager.instance.stopBackgroundMusic();
+    } else {
+      SoundManager.instance.startBackgroundMusic();
+    }
     _focusNode.requestFocus(); // para que las flechas sigan funcionando
   }
 
@@ -1434,19 +1621,41 @@ class _GameScreenState extends State<GameScreen>
         _awaitingLandscapeStart = true;
         userPaused = false;
         _stopLoop();
+        SoundManager.instance.stopBackgroundMusic();
       } else if (wasSwipe && !isNowSwipe) {
         _awaitingLandscapeStart = false;
       }
       _syncRenderData();
     });
+    if (!AppSettings.musicEnabled) {
+      SoundManager.instance.stopBackgroundMusic();
+    } else if (!userPaused && !_awaitingLandscapeStart && gameRunning) {
+      SoundManager.instance.startBackgroundMusic();
+    }
     _applyOrientation();
     _frameNotifier.value++;
   }
 
   void _returnToMenu({bool saveProgress = true}) {
+    SoundManager.instance.stopBackgroundMusic();
     if (score > highScore) {
       highScore = score;
       unawaited(HighScoreStorage.saveIfHigher(score));
+    }
+    if (_isTurnMode) {
+      _stopLoop();
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(
+          TurnResult(
+            playerName: widget.turnPlayerName!,
+            score: score,
+            levelReached: level,
+            ghostsCaught: _turnGhostsCaught,
+            correctQuizzes: _turnCorrectQuizzes,
+          ),
+        );
+      }
+      return;
     }
     if (saveProgress &&
         gameRunning &&
@@ -1466,18 +1675,80 @@ class _GameScreenState extends State<GameScreen>
     _focusNode.requestFocus();
   }
 
+  void toggleMusic() {
+    HapticsManager.selection();
+    final next = !AppSettings.musicEnabled;
+    unawaited(AppSettings.save(newMusicEnabled: next));
+    if (next && gameRunning && !userPaused && !_awaitingLandscapeStart) {
+      SoundManager.instance.startBackgroundMusic();
+    }
+    setState(() {});
+    _focusNode.requestFocus();
+  }
+
   String get _levelHint {
+    final prefix = _isTurnMode ? 'Turno de ${widget.turnPlayerName} • ' : '';
     if (_allGhostsEaten) {
-      return '¡Fantasmas derrotados! Come los puntos restantes para pasar de nivel';
+      return '$prefix¡Fantasmas derrotados! Come los puntos restantes para pasar de nivel';
     }
     if (level >= 4) {
-      return '¡Cuidado! Los fantasmas pueden usar la fruta para disparar';
+      return '$prefix¡Portales dobles activos! Cuidado: los fantasmas disparan con la fruta';
     }
     if (level >= 3) {
-      return '¡Usa los portales laterales y vigila las paredes intermitentes!';
+      return '$prefix¡Usa los portales y vigila las paredes intermitentes!';
     }
-    if (level == 2) return 'Nuevo laberinto: cambia tu ruta para escapar';
-    return 'Come frutas y responde el reto para activar el poder';
+    if (level == 2) return '${prefix}Nuevo laberinto: cambia tu ruta para escapar';
+    return '${prefix}Come frutas y responde el reto para ganar poder y premios';
+  }
+
+  Widget _buildActiveMissionChip() {
+    final mission = MissionsManager.activeMission;
+    final highContrast = AppSettings.highContrast;
+    if (mission == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: highContrast ? Colors.black : const Color(0xFF102418),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: Colors.greenAccent.withAlpha(highContrast ? 255 : 160),
+          ),
+        ),
+        child: const Text(
+          '🎯 Misiones ✓',
+          style: TextStyle(
+            color: Colors.greenAccent,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: highContrast ? Colors.black : const Color(0xFF141B34),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: mission.color.withAlpha(highContrast ? 255 : 155),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(mission.icon, color: mission.color, size: 12.5),
+          const SizedBox(width: 4),
+          Text(
+            '${mission.title} ${mission.progress}/${mission.target}',
+            style: TextStyle(
+              color: mission.color,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGhostProgressChip() {
@@ -1809,6 +2080,7 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _buildLandscapeHud() {
     final isMuted = SoundManager.instance.muted;
+    final musicOn = AppSettings.musicEnabled;
     final hudRow = Row(
       children: [
         Container(
@@ -1819,7 +2091,7 @@ class _GameScreenState extends State<GameScreen>
             border: Border.all(color: Colors.cyanAccent.withAlpha(120)),
           ),
           child: Text(
-            'N$level',
+            _isTurnMode ? 'N$level • ${widget.turnPlayerName}' : 'N$level',
             style: const TextStyle(
               color: Colors.cyanAccent,
               fontSize: 12,
@@ -1863,16 +2135,25 @@ class _GameScreenState extends State<GameScreen>
           _buildComboOrSuperPower(compact: true),
         ],
         const Spacer(),
-        _compactHudIcon(
-          icon: Icons.refresh_rounded,
-          tooltip: 'Reiniciar',
-          onPressed: resetGame,
-        ),
-        const SizedBox(width: 6),
+        if (!_isTurnMode) ...[
+          _compactHudIcon(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Reiniciar',
+            onPressed: resetGame,
+          ),
+          const SizedBox(width: 6),
+        ],
         _compactHudIcon(
           icon: userPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
           tooltip: userPaused ? 'Continuar' : 'Pausar',
           onPressed: togglePause,
+        ),
+        const SizedBox(width: 6),
+        _compactHudIcon(
+          icon: musicOn ? Icons.music_note_rounded : Icons.music_off_rounded,
+          tooltip: musicOn ? 'Silenciar música' : 'Activar música navideña',
+          color: musicOn ? Colors.greenAccent : Colors.white54,
+          onPressed: toggleMusic,
         ),
         const SizedBox(width: 6),
         _compactHudIcon(
@@ -1888,7 +2169,7 @@ class _GameScreenState extends State<GameScreen>
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
       child: LayoutBuilder(
         builder: (context, hudConstraints) {
-          const minHudWidth = 720.0;
+          const minHudWidth = 760.0;
           if (hudConstraints.maxWidth < minHudWidth) {
             return FittedBox(
               fit: BoxFit.scaleDown,
@@ -2126,6 +2407,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _buildBoardWidget({required bool horizontalMargin}) {
+    final themeBorder = PacmanCustomization.selectedTheme.wallBorderColor;
     return AspectRatio(
       aspectRatio: kMapWidth / kMapHeight,
       child: Container(
@@ -2135,15 +2417,13 @@ class _GameScreenState extends State<GameScreen>
         ),
         decoration: BoxDecoration(
           border: Border.all(
-            color: AppSettings.highContrast
-                ? Colors.cyanAccent
-                : const Color(0xFF42A5F5),
+            color: AppSettings.highContrast ? Colors.cyanAccent : themeBorder,
             width: 2,
           ),
           borderRadius: BorderRadius.circular(9),
           boxShadow: [
             BoxShadow(
-              color: Colors.blue.withAlpha(55),
+              color: themeBorder.withAlpha(65),
               blurRadius: 16,
             ),
           ],
@@ -2301,8 +2581,13 @@ class _GameScreenState extends State<GameScreen>
                             ),
                             OutlinedButton.icon(
                               onPressed: _returnToMenu,
-                              icon: const Icon(Icons.home_rounded, size: 17),
-                              label: const Text('Menú'),
+                              icon: Icon(
+                                _isTurnMode
+                                    ? Icons.flag_rounded
+                                    : Icons.home_rounded,
+                                size: 17,
+                              ),
+                              label: Text(_isTurnMode ? 'Terminar turno' : 'Menú'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
                                 side: BorderSide(
@@ -2441,9 +2726,12 @@ class _GameScreenState extends State<GameScreen>
                     lives: lives,
                     isPaused: userPaused,
                     isMuted: SoundManager.instance.muted,
-                    onReset: resetGame,
+                    isMusicEnabled: AppSettings.musicEnabled,
+                    turnPlayerName: widget.turnPlayerName,
+                    onReset: _isTurnMode ? null : resetGame,
                     onTogglePause: togglePause,
                     onToggleMute: toggleMute,
+                    onToggleMusic: toggleMusic,
                   ),
                   Expanded(
                     child: GestureDetector(
@@ -2472,10 +2760,11 @@ class _GameScreenState extends State<GameScreen>
                           child: Wrap(
                             alignment: WrapAlignment.center,
                             crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
+                            spacing: 6,
                             runSpacing: 4,
                             children: [
                               _buildGhostProgressChip(),
+                              _buildActiveMissionChip(),
                               if (quizStreak >= 1) _buildComboOrSuperPower(),
                             ],
                           ),

@@ -1,11 +1,13 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'customize_pacman_screen.dart';
 import 'game_screen.dart';
 import 'high_score_storage.dart';
+import 'multiplayer_screen.dart';
 import 'onboarding_screen.dart';
+import 'pacman_avatar_painter.dart';
+import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
 import 'settings_dialog.dart';
 import 'skills_progress_screen.dart';
@@ -85,6 +87,20 @@ class _StartScreenState extends State<StartScreen>
     await _loadHighScore();
   }
 
+  Future<void> _openCustomizePacman() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const CustomizePacmanScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openMultiplayer() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const MultiplayerScreen()),
+    );
+    await _loadHighScore();
+  }
+
   @override
   Widget build(BuildContext context) {
     final playerName = AppSettings.playerName;
@@ -111,14 +127,17 @@ class _StartScreenState extends State<StartScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _AnimatedPacman(controller: _controller),
-                      const SizedBox(height: 8),
+                      _AnimatedPacman(
+                        controller: _controller,
+                        highContrast: highContrast,
+                      ),
+                      const SizedBox(height: 4),
                       const Text(
                         'PAC-VIDA',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.yellow,
-                          fontSize: 36,
+                          fontSize: 34,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 6,
                           shadows: [
@@ -126,6 +145,31 @@ class _StartScreenState extends State<StartScreen>
                           ],
                         ),
                       ),
+                      if (PacmanCustomization.selectedTheme ==
+                          MazeTheme.christmas) ...[
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF14532D).withAlpha(180),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFEF5350),
+                            ),
+                          ),
+                          child: const Text(
+                            '🎄 Edición Navidad',
+                            style: TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       Text(
                         greeting,
@@ -253,39 +297,152 @@ class _StartScreenState extends State<StartScreen>
                       ],
                     ),
                   ],
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: OutlinedButton(
+                            onPressed: _openSkillsProgress,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              side: BorderSide(
+                                color: Colors.greenAccent.withAlpha(
+                                  highContrast ? 255 : 150,
+                                ),
+                              ),
+                              backgroundColor: highContrast
+                                  ? Colors.black
+                                  : const Color(0xFF0F1B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.workspace_premium_rounded,
+                                    color: Colors.greenAccent,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    SkillsProgressStorage.practicedSkillsCount >
+                                            0
+                                        ? 'Mis Habilidades (${SkillsProgressStorage.masteredSkillsCount}/10)'
+                                        : 'Mis Habilidades',
+                                    style: const TextStyle(
+                                      color: Colors.greenAccent,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: OutlinedButton(
+                            onPressed: _openCustomizePacman,
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              side: BorderSide(
+                                color: Colors.amberAccent.withAlpha(
+                                  highContrast ? 255 : 170,
+                                ),
+                              ),
+                              backgroundColor: highContrast
+                                  ? Colors.black
+                                  : const Color(0xFF0F1B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.palette_rounded,
+                                    color: Colors.amberAccent,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Personalizar (${PacmanCustomization.unlockedItemsCount}/${PacmanCustomization.totalUnlockableItems})',
+                                    style: const TextStyle(
+                                      color: Colors.amberAccent,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
                   SizedBox(
                     width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      onPressed: _openSkillsProgress,
-                      icon: const Icon(
-                        Icons.workspace_premium_rounded,
-                        color: Colors.greenAccent,
-                        size: 20,
-                      ),
-                      label: Text(
-                        SkillsProgressStorage.practicedSkillsCount > 0
-                            ? 'Mis Habilidades (${SkillsProgressStorage.masteredSkillsCount}/10)'
-                            : 'Mis Habilidades',
-                        style: const TextStyle(
-                          color: Colors.greenAccent,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                    height: 39,
+                    child: OutlinedButton(
+                      onPressed: _openMultiplayer,
                       style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         side: BorderSide(
-                          color: Colors.greenAccent.withAlpha(150),
+                          color: Colors.cyanAccent.withAlpha(
+                            highContrast ? 255 : 140,
+                          ),
                         ),
-                        backgroundColor: const Color(0xFF0F1B35),
+                        backgroundColor: highContrast
+                            ? Colors.black
+                            : const Color(0xFF0F1B35),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.groups_rounded,
+                              color: Colors.cyanAccent,
+                              size: 19,
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Reto por Turnos (2-4 Jugadores)',
+                              style: TextStyle(
+                                color: Colors.cyanAccent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 7),
                   Text(
                     '${AppSettings.controlMode.label} (${AppSettings.controlMode.orientationLabel}) • Ritmo: ${AppSettings.difficulty.label}',
                     textAlign: TextAlign.center,
@@ -404,43 +561,29 @@ class _FeatureCard extends StatelessWidget {
 
 class _AnimatedPacman extends StatelessWidget {
   final AnimationController controller;
+  final bool highContrast;
 
-  const _AnimatedPacman({required this.controller});
+  const _AnimatedPacman({
+    required this.controller,
+    this.highContrast = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, child) {
-        return CustomPaint(
-          size: const Size(60, 60),
-          painter: _PacmanIconPainter(mouthOpen: controller.value),
+        return PacmanAvatarPreview(
+          size: 72,
+          mouthOpen: controller.value,
+          colorSkin: PacmanCustomization.selectedColor,
+          hat: PacmanCustomization.selectedHat,
+          mask: PacmanCustomization.selectedMask,
+          highContrast: highContrast,
+          showSnowBackdrop:
+              PacmanCustomization.selectedTheme.festiveSnow && !highContrast,
         );
       },
     );
-  }
-}
-
-class _PacmanIconPainter extends CustomPainter {
-  final double mouthOpen;
-
-  _PacmanIconPainter({required this.mouthOpen});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final paint = Paint()..color = Colors.yellow;
-    final mouthAngle = 0.05 + mouthOpen * 0.35;
-    canvas.drawArc(rect, mouthAngle, 2 * pi - (mouthAngle * 2), true, paint);
-    canvas.drawCircle(
-      Offset(size.width * 0.55, size.height * 0.28),
-      size.width * 0.055,
-      Paint()..color = Colors.black,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PacmanIconPainter oldDelegate) {
-    return oldDelegate.mouthOpen != mouthOpen;
   }
 }

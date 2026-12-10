@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'haptics_manager.dart';
+import 'pacman_avatar_painter.dart';
 import 'saved_game_storage.dart';
 import 'start_screen.dart';
 
@@ -1283,7 +1284,16 @@ class _WelcomePacmanPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final centerY = size.height * 0.54;
+    if (!highContrast) {
+      drawFestiveSnow(
+        canvas,
+        size,
+        (progress * 4800).round(),
+        count: 14,
+        opacityScale: 0.7,
+      );
+    }
+    final centerY = size.height * 0.56;
     final pacCenter = Offset(size.width * 0.34, centerY);
     final pacRadius = min(size.height * 0.36, 36.0);
     final bounce = sin(progress * 2 * pi * 2) * 3.5;
@@ -1396,6 +1406,7 @@ class _WelcomePacmanPainter extends CustomPainter {
         1.4,
         Paint()..color = Colors.black,
       );
+      drawSantaHatOnGhost(canvas, Offset(gx, gy - r), r * 0.9);
     }
   }
 
@@ -1625,6 +1636,7 @@ class _GameplayDemoPainter extends CustomPainter {
         Paint()..color = Colors.black,
       );
     }
+    drawSantaHatOnGhost(canvas, Offset(center.dx, center.dy - r), r * 0.88);
   }
 
   void _drawBadgeText(Canvas canvas, Offset center, String text, Color color) {

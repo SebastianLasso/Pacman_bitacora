@@ -9,6 +9,7 @@ void showLoseDialog(
   int highScore = 0,
   bool isNewRecord = false,
   VoidCallback? onMenu,
+  VoidCallback? onDiploma,
 }) {
   final name = AppSettings.playerName;
   final highContrast = AppSettings.highContrast;
@@ -129,7 +130,38 @@ void showLoseDialog(
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
+                      if (onDiploma != null) ...[
+                        SizedBox(
+                          height: 40,
+                          child: OutlinedButton.icon(
+                            onPressed: onDiploma,
+                            icon: const Icon(
+                              Icons.workspace_premium_rounded,
+                              color: Colors.amberAccent,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Ver Diploma y Logros',
+                              style: TextStyle(
+                                color: Colors.amberAccent,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: Colors.amberAccent.withAlpha(180),
+                              ),
+                              backgroundColor: Colors.amberAccent.withAlpha(20),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       Row(
                         children: [
                           if (onMenu != null) ...[

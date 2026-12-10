@@ -8,9 +8,12 @@ class ScoreDisplay extends StatelessWidget {
   final int lives;
   final bool isPaused;
   final bool isMuted;
-  final VoidCallback onReset;
+  final bool isMusicEnabled;
+  final String? turnPlayerName;
+  final VoidCallback? onReset;
   final VoidCallback onTogglePause;
   final VoidCallback onToggleMute;
+  final VoidCallback? onToggleMusic;
 
   const ScoreDisplay({
     super.key,
@@ -19,9 +22,12 @@ class ScoreDisplay extends StatelessWidget {
     required this.lives,
     required this.isPaused,
     required this.isMuted,
+    this.isMusicEnabled = true,
+    this.turnPlayerName,
     required this.onReset,
     required this.onTogglePause,
     required this.onToggleMute,
+    this.onToggleMusic,
   });
 
   @override
@@ -39,11 +45,18 @@ class ScoreDisplay extends StatelessWidget {
         children: [
           Row(
             children: [
-              _Badge(
-                icon: Icons.flag_rounded,
-                label: 'NIVEL $level',
-                color: Colors.cyanAccent,
-                highContrast: highContrast,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 148),
+                child: _Badge(
+                  icon: turnPlayerName != null
+                      ? Icons.person_rounded
+                      : Icons.flag_rounded,
+                  label: turnPlayerName != null
+                      ? 'N$level • $turnPlayerName'
+                      : 'NIVEL $level',
+                  color: Colors.cyanAccent,
+                  highContrast: highContrast,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -72,33 +85,35 @@ class ScoreDisplay extends StatelessWidget {
           const SizedBox(height: 7),
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onReset,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    foregroundColor: Colors.yellow,
-                    side: btnBorder,
-                    backgroundColor: btnBg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              if (onReset != null) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onReset,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      foregroundColor: Colors.yellow,
+                      side: btnBorder,
+                      backgroundColor: btnBg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
-                  ),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.refresh_rounded, size: 19),
-                        SizedBox(width: 6),
-                        Text('Reiniciar'),
-                      ],
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.refresh_rounded, size: 19),
+                          SizedBox(width: 6),
+                          Text('Reiniciar'),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: OutlinedButton(
                   onPressed: onTogglePause,
@@ -130,14 +145,52 @@ class ScoreDisplay extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              if (onToggleMusic != null) ...[
+                const SizedBox(width: 6),
+                Semantics(
+                  button: true,
+                  label: isMusicEnabled
+                      ? 'Silenciar música'
+                      : 'Activar música navideña',
+                  child: Tooltip(
+                    message: isMusicEnabled
+                        ? 'Silenciar música'
+                        : 'Activar música navideña',
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: onToggleMusic,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          foregroundColor: isMusicEnabled
+                              ? Colors.greenAccent
+                              : Colors.white54,
+                          side: btnBorder,
+                          backgroundColor: btnBg,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Icon(
+                          isMusicEnabled
+                              ? Icons.music_note_rounded
+                              : Icons.music_off_rounded,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
               Semantics(
                 button: true,
                 label: isMuted ? 'Activar sonido' : 'Silenciar sonido',
                 child: Tooltip(
                   message: isMuted ? 'Activar sonido' : 'Silenciar sonido',
                   child: SizedBox(
-                    width: 48,
+                    width: 44,
                     height: 44,
                     child: OutlinedButton(
                       onPressed: onToggleMute,

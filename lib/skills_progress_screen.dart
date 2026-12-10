@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'achievement_toast.dart';
 import 'app_settings.dart';
+import 'diploma_dialog.dart';
 import 'life_skill_dialog.dart';
 import 'life_skills_bank.dart';
+import 'pacman_customization.dart';
 import 'skills_progress_storage.dart';
+import 'sound_manager.dart';
 
 class SkillsProgressScreen extends StatefulWidget {
   const SkillsProgressScreen({super.key});
@@ -38,8 +41,22 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
     );
     if (!mounted) return;
     setState(() {});
+    final rewards = PacmanCustomization.collectNewlyUnlockedRewards();
     if (unlocked != null) {
       AchievementToast.show(context, unlocked);
+    } else if (rewards.isNotEmpty) {
+      final first = rewards.first;
+      SoundManager.instance.playRewardUnlock();
+      AchievementToast.show(
+        context,
+        SkillAchievement(
+          badge: '🎁 ¡PREMIO DESBLOQUEADO!',
+          title: '${first.category}: ${first.name}',
+          meaning: 'Equípalo en el taller Personalizar Pac-Man.',
+          icon: first.icon,
+          color: first.color,
+        ),
+      );
     }
   }
 
@@ -119,6 +136,14 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          IconButton(
+            onPressed: () => showLifeSkillsDiplomaDialog(context),
+            tooltip: 'Ver Diploma',
+            icon: const Icon(
+              Icons.workspace_premium_rounded,
+              color: Colors.amberAccent,
+            ),
+          ),
           if (totalAttempts > 0)
             IconButton(
               onPressed: _confirmReset,

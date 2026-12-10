@@ -12,15 +12,23 @@ import 'package:Pacman_peage/high_score_storage.dart';
 import 'package:Pacman_peage/life_skill_dialog.dart';
 import 'package:Pacman_peage/life_skills_bank.dart';
 import 'package:Pacman_peage/main.dart';
+import 'package:Pacman_peage/missions_manager.dart';
+import 'package:Pacman_peage/pacman_customization.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
+import 'package:Pacman_peage/sound_manager.dart';
 
 void main() {
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     AppSettings.resetForTest();
     SavedGameStorage.resetForTest();
     HighScoreStorage.resetCacheForTest();
+    await SkillsProgressStorage.resetAll();
+    PacmanCustomization.resetAll();
+    MissionsManager.resetAll();
+    SessionStats.resetAll();
+    SoundManager.instance.stopBackgroundMusic();
   });
   testWidgets('el menú presenta el botón para iniciar', (tester) async {
     tester.view.physicalSize = const Size(400, 850);
@@ -1028,6 +1036,151 @@ void main() {
       await tester.pump();
       expect(find.text('PAUSA'), findsOneWidget);
       expect(find.text('Ajustes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'el taller Personalizar bloquea premios sin retos y permite equiparlos al responder bien',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      expect(find.text('🎄 Edición Navidad'), findsOneWidget);
+      expect(find.textContaining('Personalizar'), findsOneWidget);
+
+      await tester.ensureVisible(find.textContaining('Personalizar'));
+      await tester.tap(find.textContaining('Personalizar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Personalizar Pac-Man'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // En Sombreros, Gorro Navidad está bloqueado hasta acertar 1 reto.
+      await tester.tap(find.text('Sombreros'));
+      await tester.pump();
+      await tester.tap(find.text('Gorro Navidad'));
+      await tester.pump();
+
+      expect(PacmanCustomization.selectedHat, PacmanHat.none);
+      expect(find.textContaining('Premio bloqueado'), findsOneWidget);
+
+      // Tras acertar 1 reto de Habilidades para la Vida se desbloquea y se puede equipar.
+      await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+      await tester.tap(find.text('Colores'));
+      await tester.pump();
+      await tester.tap(find.text('Sombreros'));
+      await tester.pump();
+      await tester.tap(find.text('Gorro Navidad'));
+      await tester.pump();
+
+      expect(PacmanCustomization.selectedHat, PacmanHat.santaHat);
+
+      // Verificamos también las pestañas Máscaras y Mapa sin desbordes.
+      await tester.tap(find.text('Máscaras'));
+      await tester.pump();
+      await tester.tap(find.text('Mapa'));
+      await tester.pump();
+      expect(find.text('Navidad 🎄'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'el diploma de Habilidades para la Vida abre desde Mis Habilidades sin desbordes',
+    (tester) async {
+      await AppSettings.save(
+        newPlayerName: 'Camila',
+        newLargeText: true,
+        newShowTutorialOnStart: false,
+      );
+      await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      await tester.ensureVisible(find.textContaining('Mis Habilidades'));
+      await tester.tap(find.textContaining('Mis Habilidades'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.byTooltip('Ver Diploma'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('DIPLOMA PAC-VIDA • NAVIDAD'), findsOneWidget);
+      expect(find.text('Camila'), findsOneWidget);
+      expect(find.text('Guardar Diploma'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'el modo multijugador Reto por Turnos completa 2 turnos y muestra el podio final',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      await tester.ensureVisible(find.textContaining('Reto por Turnos'));
+      await tester.tap(find.textContaining('Reto por Turnos'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('¿Cuántos jugadores participan?'), findsOneWidget);
+      await tester.tap(find.text('Iniciar Reto'));
+      await tester.pump();
+
+      // Turno 1: Jugador 1
+      expect(find.text('¡Le toca a Jugador 1!'), findsOneWidget);
+      await tester.tap(find.text('¡Empezar turno!'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(GameScreen), findsOneWidget);
+      expect(find.text('N1 • Jugador 1'), findsOneWidget);
+      // En modo por turnos no se permite Reiniciar para evitar trampa.
+      expect(find.text('Reiniciar'), findsNothing);
+
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
+      await tester.tap(find.text('Terminar turno'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Turno 2: Jugador 2
+      expect(find.text('¡Le toca a Jugador 2!'), findsOneWidget);
+      await tester.tap(find.text('¡Empezar turno!'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('N1 • Jugador 2'), findsOneWidget);
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
+      await tester.tap(find.text('Terminar turno'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Podio final sin desbordes
+      expect(find.text('¡PODIO FINAL!'), findsOneWidget);
+      expect(find.text('Jugar otra ronda'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();

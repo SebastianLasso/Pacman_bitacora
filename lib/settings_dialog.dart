@@ -61,6 +61,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
   late bool _largeText;
   late bool _highContrast;
   late bool _haptics;
+  late bool _musicEnabled;
   late bool _showTutorialOnStart;
 
   @override
@@ -72,6 +73,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
     _largeText = AppSettings.largeText;
     _highContrast = AppSettings.highContrast;
     _haptics = AppSettings.hapticsEnabled;
+    _musicEnabled = AppSettings.musicEnabled;
     _showTutorialOnStart = AppSettings.showTutorialOnStart;
   }
 
@@ -89,6 +91,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
         newLargeText: _largeText,
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
+        newMusicEnabled: _musicEnabled,
         newPlayerName: _nameController.text,
         newShowTutorialOnStart: _showTutorialOnStart,
       ),
@@ -345,6 +348,16 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                       AppSettings.hapticsEnabled = true;
                       HapticsManager.medium();
                     }
+                  },
+                ),
+                _ToggleRow(
+                  icon: Icons.music_note_rounded,
+                  title: 'Música navideña 8-bit',
+                  subtitle: 'Melodía retro de fondo (independiente de efectos)',
+                  value: _musicEnabled,
+                  onChanged: (v) {
+                    setState(() => _musicEnabled = v);
+                    if (_haptics) HapticsManager.selection();
                   },
                 ),
                 _ToggleRow(

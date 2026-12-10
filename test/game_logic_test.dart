@@ -11,6 +11,8 @@ import 'package:Pacman_peage/high_score_storage.dart';
 import 'package:Pacman_peage/levels.dart';
 import 'package:Pacman_peage/life_skills_bank.dart';
 import 'package:Pacman_peage/main.dart';
+import 'package:Pacman_peage/missions_manager.dart';
+import 'package:Pacman_peage/pacman_customization.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
 
@@ -334,11 +336,16 @@ void main() {
       newLargeText: true,
       newHighContrast: true,
       newHapticsEnabled: false,
+      newMusicEnabled: false,
       newPlayerName: 'Carlos',
       newShowTutorialOnStart: false,
     );
     await HighScoreStorage.saveIfHigher(1250);
     await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+    PacmanCustomization.equipHat(PacmanHat.santaHat);
+    PacmanCustomization.equipColor(PacmanColorSkin.christmasRed);
+    PacmanCustomization.equipTheme(MazeTheme.classic);
+    MissionsManager.onGhostCaught(comboInPower: 2);
     GameMap.loadLevel(1);
     await SavedGameStorage.save(
       SavedGameState(
@@ -389,12 +396,19 @@ void main() {
     expect(AppSettings.largeText, isFalse);
     expect(AppSettings.highContrast, isFalse);
     expect(AppSettings.hapticsEnabled, isTrue);
+    expect(AppSettings.musicEnabled, isTrue);
     expect(AppSettings.playerName, isEmpty);
     expect(AppSettings.showTutorialOnStart, isTrue);
     expect(HighScoreStorage.cachedHighScore, 0);
     expect(SkillsProgressStorage.totalAttempts, 0);
     expect(SkillsProgressStorage.totalCorrect, 0);
     expect(SavedGameStorage.hasSavedGame, isFalse);
+    expect(PacmanCustomization.selectedTheme, MazeTheme.christmas);
+    expect(PacmanCustomization.selectedColor, PacmanColorSkin.classic);
+    expect(PacmanCustomization.selectedHat, PacmanHat.none);
+    expect(PacmanCustomization.selectedMask, PacmanMask.none);
+    expect(MissionsManager.completedCount, 0);
+    expect(SessionStats.totalMissionsCompleted, 0);
 
     // Recargar desde SharedPreferences tampoco revive valores de la sesión anterior.
     await AppSettings.load();
@@ -404,5 +418,91 @@ void main() {
     expect(AppSettings.playerName, isEmpty);
     expect(HighScoreStorage.cachedHighScore, 0);
     expect(SkillsProgressStorage.totalAttempts, 0);
+  });
+
+  test('hay 5 mapas jugables y los mapas 4 y 5 tienen portales dobles emparejados', () {
+    expect(Levels.mapCount, 5);
+
+    for (final level in [4, 5]) {
+      GameMap.loadLevel(level, Random(7));
+      final cyanCells = <List<int>>[];
+      final orangeCells = <List<int>>[];
+      for (int y = 0; y < kMapHeight; y++) {
+        for (int x = 0; x < kMapWidth; x++) {
+          if (GameMap.layout[y][x] == 6) cyanCells.add([x, y]);
+          if (GameMap.layout[y][x] == 7) orangeCells.add([x, y]);
+        }
+      }
+      expect(cyanCells.length, 2, reason: 'Nivel $level debe tener 2 portales cian');
+      expect(orangeCells.length, 2, reason: 'Nivel $level debe tener 2 portales naranja');
+      expect(
+        GameMap.otherTeleporterFor(cyanCells[0][0], cyanCells[0][1]),
+        cyanCells[1],
+      );
+      expect(
+        GameMap.otherTeleporterFor(orangeCells[0][0], orangeCells[0][1]),
+        orangeCells[1],
+      );
+      expect(GameMap.countRemainingPellets(), greaterThan(45));
+    }
+  });
+
+  test('la personalización de Pac-Man solo se desbloquea al responder bien retos o cumplir misiones', () async {
+    SharedPreferences.setMockInitialValues({});
+    await SkillsProgressStorage.resetAll();
+    PacmanCustomization.resetAll();
+    MissionsManager.resetAll();
+    SessionStats.resetAll();
+
+    // Por defecto viene el tema Navidad con nieve y fantasmas con gorro navideño.
+    expect(PacmanCustomization.selectedTheme, MazeTheme.christmas);
+    expect(MazeTheme.christmas.festiveSnow, isTrue);
+    expect(MazeTheme.christmas.ghostSantaHats, isTrue);
+
+    // Artículos bloqueados NO pueden equiparse inicialmente.
+    expect(PacmanCustomization.equipColor(PacmanColorSkin.christmasRed), isFalse);
+    expect(PacmanCustomization.equipHat(PacmanHat.santaHat), isFalse);
+    expect(PacmanCustomization.equipMask(PacmanMask.heroMask), isFalse);
+    expect(PacmanCustomization.equipTheme(MazeTheme.galaxy), isFalse);
+    expect(PacmanCustomization.selectedHat, PacmanHat.none);
+
+    // Responder mal NO desbloquea premios.
+    await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: false);
+    expect(PacmanCustomization.collectNewlyUnlockedRewards(), isEmpty);
+    expect(PacmanCustomization.equipHat(PacmanHat.santaHat), isFalse);
+
+    // Responder 1 reto bien desbloquea Rojo Navidad y Gorro Navidad.
+    await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
+    final rewards1 = PacmanCustomization.collectNewlyUnlockedRewards();
+    expect(rewards1.map((r) => r.name), containsAll(['Rojo Navidad', 'Gorro Navidad']));
+    // No se repiten en una segunda llamada.
+    expect(PacmanCustomization.collectNewlyUnlockedRewards(), isEmpty);
+
+    expect(PacmanCustomization.equipHat(PacmanHat.santaHat), isTrue);
+    expect(PacmanCustomization.equipColor(PacmanColorSkin.christmasRed), isTrue);
+    expect(PacmanCustomization.selectedHat, PacmanHat.santaHat);
+    expect(PacmanCustomization.selectedColor, PacmanColorSkin.christmasRed);
+
+    // Artículos que requieren más retos siguen bloqueados.
+    expect(PacmanCustomization.equipHat(PacmanHat.elfHat), isFalse);
+    expect(PacmanCustomization.equipHat(PacmanHat.topHat), isFalse);
+
+    // Completar 1 misión rápida desbloquea premios de misión (Galaxia, Sombrero Copa, Visor Ciber).
+    final completed = MissionsManager.onGhostCaught(comboInPower: 2);
+    expect(completed.length, 1);
+    expect(completed.first.kind, MissionKind.doubleCatch);
+    expect(MissionsManager.completedCount, 1);
+    expect(PacmanCustomization.equipHat(PacmanHat.topHat), isTrue);
+    expect(PacmanCustomization.equipMask(PacmanMask.cyberVisor), isTrue);
+    expect(PacmanCustomization.equipColor(PacmanColorSkin.galaxyPurple), isTrue);
+
+    // Completar otras misiones (portales y nivel) suma correctamente.
+    expect(MissionsManager.onPortalUsed(), isEmpty);
+    final portalDone = MissionsManager.onPortalUsed();
+    expect(portalDone.map((m) => m.kind), contains(MissionKind.usePortals));
+    final levelDone = MissionsManager.onLevelCleared(1);
+    expect(levelDone.map((m) => m.kind), contains(MissionKind.clearLevel));
+    expect(MissionsManager.completedCount, 3);
+    expect(PacmanCustomization.equipTheme(MazeTheme.royalWinter), isTrue);
   });
 }
