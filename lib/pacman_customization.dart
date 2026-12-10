@@ -246,8 +246,8 @@ enum MazeTheme {
     dotColor: Colors.yellow,
     festiveSnow: false,
     ghostSantaHats: true,
-    requirementText: 'Disponible desde el inicio',
-    requiredCorrect: 0,
+    requirementText: 'Acierta 1 reto de fruta',
+    requiredCorrect: 1,
     requiredMissions: 0,
   ),
   galaxy(
@@ -418,25 +418,50 @@ class PacmanCustomization {
         _missions >= theme.requiredMissions;
   }
 
-  static int get totalUnlockableItems =>
-      PacmanColorSkin.values.length +
-      PacmanHat.values.length +
-      PacmanMask.values.length +
-      MazeTheme.values.length;
+  static bool _isRewardItem(int requiredCorrect, int requiredMissions) =>
+      requiredCorrect > 0 || requiredMissions > 0;
 
+  /// Total de premios reales desbloqueables (sin contar el estilo base inicial).
+  static int get totalUnlockableItems =>
+      PacmanColorSkin.values
+          .where((c) => _isRewardItem(c.requiredCorrect, c.requiredMissions))
+          .length +
+      PacmanHat.values
+          .where((h) => _isRewardItem(h.requiredCorrect, h.requiredMissions))
+          .length +
+      PacmanMask.values
+          .where((m) => _isRewardItem(m.requiredCorrect, m.requiredMissions))
+          .length +
+      MazeTheme.values
+          .where((t) => _isRewardItem(t.requiredCorrect, t.requiredMissions))
+          .length;
+
+  /// Cantidad de premios ganados hasta ahora (arranca estrictamente en 0).
   static int get unlockedItemsCount {
     int count = 0;
     for (final c in PacmanColorSkin.values) {
-      if (isColorUnlocked(c)) count++;
+      if (_isRewardItem(c.requiredCorrect, c.requiredMissions) &&
+          isColorUnlocked(c)) {
+        count++;
+      }
     }
     for (final h in PacmanHat.values) {
-      if (isHatUnlocked(h)) count++;
+      if (_isRewardItem(h.requiredCorrect, h.requiredMissions) &&
+          isHatUnlocked(h)) {
+        count++;
+      }
     }
     for (final m in PacmanMask.values) {
-      if (isMaskUnlocked(m)) count++;
+      if (_isRewardItem(m.requiredCorrect, m.requiredMissions) &&
+          isMaskUnlocked(m)) {
+        count++;
+      }
     }
     for (final t in MazeTheme.values) {
-      if (isThemeUnlocked(t)) count++;
+      if (_isRewardItem(t.requiredCorrect, t.requiredMissions) &&
+          isThemeUnlocked(t)) {
+        count++;
+      }
     }
     return count;
   }

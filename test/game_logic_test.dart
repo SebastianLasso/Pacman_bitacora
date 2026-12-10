@@ -417,6 +417,8 @@ void main() {
     expect(PacmanCustomization.selectedColor, PacmanColorSkin.classic);
     expect(PacmanCustomization.selectedHat, PacmanHat.none);
     expect(PacmanCustomization.selectedMask, PacmanMask.none);
+    expect(PacmanCustomization.unlockedItemsCount, 0);
+    expect(PacmanCustomization.totalUnlockableItems, 18);
     expect(MissionsManager.completedCount, 0);
     expect(SessionStats.totalMissionsCompleted, 0);
     expect(SessionLeaderboard.entries, isEmpty);
@@ -465,8 +467,10 @@ void main() {
     MissionsManager.resetAll();
     SessionStats.resetAll();
 
-    // Por defecto viene el tema Navidad con nieve y fantasmas con gorro navideño.
+    // Por defecto viene el tema Navidad y 0 premios desbloqueados (0/18).
     expect(PacmanCustomization.selectedTheme, MazeTheme.christmas);
+    expect(PacmanCustomization.unlockedItemsCount, 0);
+    expect(PacmanCustomization.totalUnlockableItems, 18);
     expect(MazeTheme.christmas.festiveSnow, isTrue);
     expect(MazeTheme.christmas.ghostSantaHats, isTrue);
 
@@ -474,18 +478,24 @@ void main() {
     expect(PacmanCustomization.equipColor(PacmanColorSkin.christmasRed), isFalse);
     expect(PacmanCustomization.equipHat(PacmanHat.santaHat), isFalse);
     expect(PacmanCustomization.equipMask(PacmanMask.heroMask), isFalse);
+    expect(PacmanCustomization.equipTheme(MazeTheme.classic), isFalse);
     expect(PacmanCustomization.equipTheme(MazeTheme.galaxy), isFalse);
     expect(PacmanCustomization.selectedHat, PacmanHat.none);
 
     // Responder mal NO desbloquea premios.
     await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: false);
     expect(PacmanCustomization.collectNewlyUnlockedRewards(), isEmpty);
+    expect(PacmanCustomization.unlockedItemsCount, 0);
     expect(PacmanCustomization.equipHat(PacmanHat.santaHat), isFalse);
 
-    // Responder 1 reto bien desbloquea Rojo Navidad y Gorro Navidad.
+    // Responder 1 reto bien desbloquea Rojo Navidad, Gorro Navidad y Arcade Azul (3/18).
     await SkillsProgressStorage.recordAnswer(LifeSkill.empatia, correct: true);
     final rewards1 = PacmanCustomization.collectNewlyUnlockedRewards();
-    expect(rewards1.map((r) => r.name), containsAll(['Rojo Navidad', 'Gorro Navidad']));
+    expect(
+      rewards1.map((r) => r.name),
+      containsAll(['Rojo Navidad', 'Gorro Navidad', 'Arcade Azul']),
+    );
+    expect(PacmanCustomization.unlockedItemsCount, 3);
     // No se repiten en una segunda llamada.
     expect(PacmanCustomization.collectNewlyUnlockedRewards(), isEmpty);
 

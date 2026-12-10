@@ -1108,14 +1108,15 @@ void main() {
       await tester.pump();
 
       expect(find.text('🎄 Edición Navidad'), findsOneWidget);
-      expect(find.textContaining('Personalizar'), findsOneWidget);
+      expect(find.text('Personalizar (0/18)'), findsOneWidget);
 
-      await tester.ensureVisible(find.textContaining('Personalizar'));
-      await tester.tap(find.textContaining('Personalizar'));
+      await tester.ensureVisible(find.text('Personalizar (0/18)'));
+      await tester.tap(find.text('Personalizar (0/18)'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('Personalizar Pac-Man'), findsOneWidget);
+      expect(find.text('Premios: 0/18'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // En Sombreros, Gorro Navidad está bloqueado hasta acertar 1 reto.
