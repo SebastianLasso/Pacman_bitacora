@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_settings.dart';
 import 'haptics_manager.dart';
 import 'pacman_avatar_painter.dart';
+import 'pacman_customization.dart';
 import 'saved_game_storage.dart';
 import 'start_screen.dart';
 
@@ -25,7 +26,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const int _totalSteps = 6;
+  static const int _totalSteps = 7;
 
   late final PageController _pageController;
   late final AnimationController _animController;
@@ -38,6 +39,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late bool _largeText;
   late bool _highContrast;
   late bool _haptics;
+  late bool _musicEnabled;
 
   @override
   void initState() {
@@ -54,6 +56,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _largeText = AppSettings.largeText;
     _highContrast = AppSettings.highContrast;
     _haptics = AppSettings.hapticsEnabled;
+    _musicEnabled = AppSettings.musicEnabled;
   }
 
   @override
@@ -79,6 +82,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         newLargeText: _largeText,
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
+        newMusicEnabled: _musicEnabled,
         newPlayerName: _nameController.text,
       ),
     );
@@ -122,6 +126,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     bool? largeText,
     bool? highContrast,
     bool? haptics,
+    bool? musicEnabled,
   }) {
     final lockDifficulty = SavedGameStorage.hasSavedGame;
     setState(() {
@@ -130,6 +135,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       if (largeText != null) _largeText = largeText;
       if (highContrast != null) _highContrast = highContrast;
       if (haptics != null) _haptics = haptics;
+      if (musicEnabled != null) _musicEnabled = musicEnabled;
     });
     unawaited(
       AppSettings.save(
@@ -138,6 +144,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         newLargeText: _largeText,
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
+        newMusicEnabled: _musicEnabled,
         newPlayerName: _nameController.text,
       ),
     );
@@ -227,7 +234,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Recorre laberintos, supera retos de Habilidades para la Vida, desbloquea logros y activa el Súper Poder x2. Mira el tutorial animado rápido o entra directo al menú.',
+                  'Recorre 5 laberintos navideños, supera retos y misiones para personalizar a Pac-Man y activa el Súper Poder x2. Mira el tutorial animado o entra directo al menú.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: highContrast ? Colors.white : Colors.white70,
@@ -392,7 +399,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   _buildSlide3FruitChallenges(highContrast),
                   _buildSlide4SuperPower(highContrast),
                   _buildSlide5Achievements(highContrast),
-                  _buildSlide6Personalize(highContrast),
+                  _buildSlide6MissionsAndCustomize(highContrast),
+                  _buildSlide7ProfileSettings(highContrast),
                 ],
               ),
             ),
@@ -717,9 +725,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.refresh_rounded,
           color: Colors.cyanAccent,
-          title: 'Reiniciar, Sonido y Ajustes',
+          title: 'Reiniciar, Música, Sonido y Ajustes',
           body:
-              '↻ reinicia desde Nivel 1, 🔊 silencia o activa el audio 8-bit y ⚙️ cambia controles, ritmo o accesibilidad.',
+              '↻ reinicia desde Nivel 1, 🎵 controla los villancicos, 🔊 los efectos y ⚙️ los controles o accesibilidad.',
           highContrast: highContrast,
         ),
       ],
@@ -846,9 +854,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _tipRow(
           icon: Icons.favorite_rounded,
           color: Colors.pinkAccent,
-          title: 'Retos bonus entre niveles',
+          title: 'Diploma y retos bonus entre niveles',
           body:
-              'Al superar un nivel puede aparecer un reto especial de suerte para ganar +1 vida ❤️ o +150 puntos ⭐.',
+              'Gana +1 vida ❤️ o +150 pts en retos bonus y descarga tu Diploma Pac-Vida en Mis Habilidades o al terminar.',
           highContrast: highContrast,
         ),
       ],
@@ -856,9 +864,52 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   // -------------------------------------------------------------------
-  // Paso 6: Personaliza tu nombre, controles y accesibilidad
+  // Paso 6: Retos, misiones y taller Personalizar Pac-Man
   // -------------------------------------------------------------------
-  Widget _buildSlide6Personalize(bool highContrast) {
+  Widget _buildSlide6MissionsAndCustomize(bool highContrast) {
+    return _slideContainer(
+      highContrast: highContrast,
+      accent: Colors.amberAccent,
+      title: 'Retos, Misiones y Personalizar',
+      subtitle:
+          'Acierta retos de frutas y cumple misiones en partida para ganar sombreros, máscaras, colores y temas para Pac-Man.',
+      visual: SizedBox(
+        height: 146,
+        child: AnimatedBuilder(
+          animation: _animController,
+          builder: (context, _) {
+            return _MissionsAndCustomizeDemoVisual(
+              progress: _animController.value,
+              highContrast: highContrast,
+            );
+          },
+        ),
+      ),
+      details: [
+        _tipRow(
+          icon: Icons.track_changes_rounded,
+          color: Colors.cyanAccent,
+          title: 'Misiones rápidas en cada partida',
+          body:
+              'Cumple objetivos como Cazador Doble, Viajero Polar o Mente Brillante para sumar puntos bonus y premios.',
+          highContrast: highContrast,
+        ),
+        _tipRow(
+          icon: Icons.palette_rounded,
+          color: Colors.amberAccent,
+          title: 'Personaliza a Pac-Man por mérito',
+          body:
+              'Cada gorro, máscara, color o mapa solo se desbloquea respondiendo bien tus retos o cumpliendo misiones.',
+          highContrast: highContrast,
+        ),
+      ],
+    );
+  }
+
+  // -------------------------------------------------------------------
+  // Paso 7: Personaliza tu nombre, controles y accesibilidad
+  // -------------------------------------------------------------------
+  Widget _buildSlide7ProfileSettings(bool highContrast) {
     final trimmedName = _nameController.text.trim();
     final previewGreeting = trimmedName.isNotEmpty
         ? '¡Hola, $trimmedName! Todo listo para jugar'
@@ -1135,6 +1186,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   value: _haptics,
                   highContrast: highContrast,
                   onChanged: (v) => _applyQuickSetting(haptics: v),
+                ),
+                _QuickToggle(
+                  icon: Icons.music_note_rounded,
+                  title: 'Música navideña',
+                  value: _musicEnabled,
+                  highContrast: highContrast,
+                  onChanged: (v) => _applyQuickSetting(musicEnabled: v),
                 ),
               ],
             ),
@@ -2298,6 +2356,218 @@ class _AchievementsDemoVisual extends StatelessWidget {
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                   ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Demostración animada del Paso 6: misiones rápidas + Pac-Man probándose
+/// sombreros, máscaras y colores desbloqueables como premio por responder bien.
+class _MissionsAndCustomizeDemoVisual extends StatelessWidget {
+  final double progress;
+  final bool highContrast;
+
+  const _MissionsAndCustomizeDemoVisual({
+    required this.progress,
+    required this.highContrast,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const looks = [
+      (
+        label: 'Gorro Navidad',
+        color: PacmanColorSkin.christmasRed,
+        hat: PacmanHat.santaHat,
+        mask: PacmanMask.santaBeard,
+        mission: 'Acierta 1 reto',
+        accent: Colors.redAccent,
+      ),
+      (
+        label: 'Antifaz + Duende',
+        color: PacmanColorSkin.frostCyan,
+        hat: PacmanHat.elfHat,
+        mask: PacmanMask.heroMask,
+        mission: 'Acierta 2 retos',
+        accent: Colors.cyanAccent,
+      ),
+      (
+        label: 'Corona Real',
+        color: PacmanColorSkin.royalGold,
+        hat: PacmanHat.royalCrown,
+        mask: PacmanMask.starShades,
+        mission: 'Misión cumplida',
+        accent: Colors.amberAccent,
+      ),
+      (
+        label: 'Visor Ciber',
+        color: PacmanColorSkin.galaxyPurple,
+        hat: PacmanHat.topHat,
+        mask: PacmanMask.cyberVisor,
+        mission: 'Cazador Doble',
+        accent: Colors.pinkAccent,
+      ),
+    ];
+
+    final idx = (progress * looks.length).floor() % looks.length;
+    final localPhase = (progress * looks.length) - (progress * looks.length).floor();
+    final look = looks[idx];
+    final missionDone = localPhase >= 0.45;
+    final barValue = (localPhase / 0.45).clamp(0.0, 1.0);
+    final mouthOpen = 0.25 + 0.55 * (0.5 + 0.5 * sin(progress * 2 * pi * 6));
+
+    return Row(
+      children: [
+        // Vista previa de Pac-Man cambiando de estilo ganado por premios
+        Container(
+          width: 112,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: highContrast ? Colors.black : const Color(0xFF061024),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: look.accent.withAlpha(highContrast ? 255 : 195),
+              width: 1.6,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              PacmanAvatarPreview(
+                size: 76,
+                mouthOpen: mouthOpen,
+                colorSkin: look.color,
+                hat: look.hat,
+                mask: look.mask,
+                highContrast: highContrast,
+                showSnowBackdrop: !highContrast,
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  look.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: look.accent,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        // Mini panel de reto/misión que desbloquea el premio en vivo
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                decoration: BoxDecoration(
+                  color: highContrast
+                      ? const Color(0xFF101828)
+                      : const Color(0xFF132245),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (missionDone ? Colors.greenAccent : Colors.cyanAccent)
+                        .withAlpha(190),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          missionDone
+                              ? Icons.check_circle_rounded
+                              : Icons.track_changes_rounded,
+                          color: missionDone
+                              ? Colors.greenAccent
+                              : Colors.cyanAccent,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            look.mission,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: missionDone
+                                  ? Colors.greenAccent
+                                  : Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: barValue,
+                        minHeight: 5,
+                        backgroundColor: Colors.white12,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          missionDone ? Colors.greenAccent : Colors.cyanAccent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 7),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                decoration: BoxDecoration(
+                  color: missionDone
+                      ? look.accent.withAlpha(36)
+                      : Colors.black.withAlpha(140),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: missionDone ? look.accent : Colors.white24,
+                    width: missionDone ? 1.6 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      missionDone
+                          ? Icons.card_giftcard_rounded
+                          : Icons.lock_rounded,
+                      color: missionDone ? look.accent : Colors.white54,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        missionDone
+                            ? '¡Premio desbloqueado!'
+                            : 'Cumple el reto...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: missionDone ? look.accent : Colors.white70,
+                          fontSize: 10.8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

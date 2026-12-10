@@ -446,6 +446,7 @@ class _GameScreenState extends State<GameScreen>
       _syncRenderData();
     });
     _frameNotifier.value++;
+    SoundManager.instance.advanceMixTrack();
     startGame();
     _focusNode.requestFocus();
   }
@@ -496,6 +497,7 @@ class _GameScreenState extends State<GameScreen>
       _syncRenderData();
     });
     _frameNotifier.value++;
+    SoundManager.instance.advanceMixTrack();
     startGame();
     _focusNode.requestFocus();
   }

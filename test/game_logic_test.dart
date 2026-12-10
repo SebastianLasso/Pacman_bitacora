@@ -15,6 +15,7 @@ import 'package:Pacman_peage/missions_manager.dart';
 import 'package:Pacman_peage/pacman_customization.dart';
 import 'package:Pacman_peage/saved_game_storage.dart';
 import 'package:Pacman_peage/skills_progress_storage.dart';
+import 'package:Pacman_peage/sound_manager.dart';
 
 void main() {
   test('debe contar los puntos restantes del mapa', () {
@@ -337,6 +338,7 @@ void main() {
       newHighContrast: true,
       newHapticsEnabled: false,
       newMusicEnabled: false,
+      newMusicMode: ChristmasMusicMode.festiveCarols,
       newPlayerName: 'Carlos',
       newShowTutorialOnStart: false,
     );
@@ -397,6 +399,7 @@ void main() {
     expect(AppSettings.highContrast, isFalse);
     expect(AppSettings.hapticsEnabled, isTrue);
     expect(AppSettings.musicEnabled, isTrue);
+    expect(AppSettings.musicMode, ChristmasMusicMode.mix);
     expect(AppSettings.playerName, isEmpty);
     expect(AppSettings.showTutorialOnStart, isTrue);
     expect(HighScoreStorage.cachedHighScore, 0);
@@ -504,5 +507,37 @@ void main() {
     expect(levelDone.map((m) => m.kind), contains(MissionKind.clearLevel));
     expect(MissionsManager.completedCount, 3);
     expect(PacmanCustomization.equipTheme(MazeTheme.royalWinter), isTrue);
+  });
+
+  test('la música navideña sintetiza 3 villancicos largos con cascabeles y rota en modo Mix', () {
+    final tracks = SoundManager.synthesizeAllChristmasTracksForTest();
+    expect(tracks.length, 3);
+
+    for (final wav in tracks) {
+      // Encabezado RIFF / WAVE válido
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      // 16000 Hz * 2 bytes = 32000 bytes/s -> cada canción dura > 15 segundos
+      expect(wav.length, greaterThan(15 * 32000));
+    }
+    // Las 3 pistas son distintas entre sí.
+    expect(tracks[0].length == tracks[1].length && tracks[1].length == tracks[2].length, isFalse);
+
+    SoundManager.instance.resetMusicState();
+    expect(SoundManager.instance.musicMode, ChristmasMusicMode.mix);
+    final first = SoundManager.instance.currentTrackTitle;
+    SoundManager.instance.advanceMixTrack();
+    final second = SoundManager.instance.currentTrackTitle;
+    SoundManager.instance.advanceMixTrack();
+    final third = SoundManager.instance.currentTrackTitle;
+    SoundManager.instance.advanceMixTrack();
+    final looped = SoundManager.instance.currentTrackTitle;
+
+    expect({first, second, third}.length, 3);
+    expect(looped, first);
+
+    SoundManager.instance.setMusicMode(ChristmasMusicMode.jingleBells);
+    expect(SoundManager.instance.currentTrackTitle, 'Cascabeles');
+    SoundManager.instance.resetMusicState();
   });
 }

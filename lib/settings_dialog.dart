@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'haptics_manager.dart';
+import 'sound_manager.dart';
 
 /// Abre el panel de ajustes de perfil, dificultad y accesibilidad.
 /// Si [lockDifficulty] es `true` (partida iniciada o en pausa), bloquea el
@@ -62,6 +63,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
   late bool _highContrast;
   late bool _haptics;
   late bool _musicEnabled;
+  late ChristmasMusicMode _musicMode;
   late bool _showTutorialOnStart;
 
   @override
@@ -74,6 +76,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
     _highContrast = AppSettings.highContrast;
     _haptics = AppSettings.hapticsEnabled;
     _musicEnabled = AppSettings.musicEnabled;
+    _musicMode = AppSettings.musicMode;
     _showTutorialOnStart = AppSettings.showTutorialOnStart;
   }
 
@@ -92,6 +95,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
         newMusicEnabled: _musicEnabled,
+        newMusicMode: _musicMode,
         newPlayerName: _nameController.text,
         newShowTutorialOnStart: _showTutorialOnStart,
       ),
@@ -353,13 +357,77 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                 _ToggleRow(
                   icon: Icons.music_note_rounded,
                   title: 'Música navideña 8-bit',
-                  subtitle: 'Melodía retro de fondo (independiente de efectos)',
+                  subtitle: _musicMode.description,
                   value: _musicEnabled,
                   onChanged: (v) {
                     setState(() => _musicEnabled = v);
                     if (_haptics) HapticsManager.selection();
                   },
                 ),
+                if (_musicEnabled) ...[
+                  const SizedBox(height: 2),
+                  for (int row = 0; row < 2; row++) ...[
+                    Row(
+                      children: [
+                        for (int col = 0; col < 2; col++) ...[
+                          Expanded(
+                            child: Builder(
+                              builder: (context) {
+                                final m =
+                                    ChristmasMusicMode.values[row * 2 + col];
+                                final selected = _musicMode == m;
+                                return InkWell(
+                                  onTap: () {
+                                    setState(() => _musicMode = m);
+                                    if (_haptics) HapticsManager.selection();
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                      horizontal: 6,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? Colors.greenAccent.withAlpha(36)
+                                          : const Color(0xFF132245),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: selected
+                                            ? Colors.greenAccent
+                                            : Colors.white24,
+                                        width: selected ? 1.6 : 1.0,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      m.shortLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: selected
+                                            ? Colors.greenAccent
+                                            : Colors.white70,
+                                        fontSize: 11.5,
+                                        fontWeight: selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          if (col == 0) const SizedBox(width: 6),
+                        ],
+                      ],
+                    ),
+                    if (row == 0) const SizedBox(height: 5),
+                  ],
+                  const SizedBox(height: 4),
+                ],
                 _ToggleRow(
                   icon: Icons.school_rounded,
                   title: 'Tutorial al iniciar',

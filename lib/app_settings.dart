@@ -76,6 +76,7 @@ class AppSettings {
   static const _kHighContrast = 'settings_high_contrast';
   static const _kHaptics = 'settings_haptics';
   static const _kMusicEnabled = 'settings_music_enabled';
+  static const _kMusicMode = 'settings_music_mode';
   static const _kPlayerName = 'settings_player_name';
   static const _kShowTutorialOnStart = 'settings_show_tutorial_on_start_v2';
 
@@ -89,6 +90,7 @@ class AppSettings {
   static bool highContrast = false;
   static bool hapticsEnabled = true;
   static bool musicEnabled = true;
+  static ChristmasMusicMode musicMode = ChristmasMusicMode.mix;
   static String playerName = '';
   static bool showTutorialOnStart = true;
 
@@ -117,7 +119,14 @@ class AppSettings {
       highContrast = prefs.getBool(_kHighContrast) ?? highContrast;
       hapticsEnabled = prefs.getBool(_kHaptics) ?? hapticsEnabled;
       musicEnabled = prefs.getBool(_kMusicEnabled) ?? musicEnabled;
+      final musicIdx = prefs.getInt(_kMusicMode);
+      if (musicIdx != null &&
+          musicIdx >= 0 &&
+          musicIdx < ChristmasMusicMode.values.length) {
+        musicMode = ChristmasMusicMode.values[musicIdx];
+      }
       SoundManager.instance.setMusicEnabled(musicEnabled);
+      SoundManager.instance.setMusicMode(musicMode);
       playerName = prefs.getString(_kPlayerName) ?? playerName;
       showTutorialOnStart =
           prefs.getBool(_kShowTutorialOnStart) ?? showTutorialOnStart;
@@ -134,6 +143,7 @@ class AppSettings {
     bool? newHighContrast,
     bool? newHapticsEnabled,
     bool? newMusicEnabled,
+    ChristmasMusicMode? newMusicMode,
     String? newPlayerName,
     bool? newShowTutorialOnStart,
   }) async {
@@ -145,6 +155,10 @@ class AppSettings {
     if (newMusicEnabled != null) {
       musicEnabled = newMusicEnabled;
       SoundManager.instance.setMusicEnabled(musicEnabled);
+    }
+    if (newMusicMode != null) {
+      musicMode = newMusicMode;
+      SoundManager.instance.setMusicMode(musicMode);
     }
     if (newPlayerName != null) playerName = newPlayerName.trim();
     if (newShowTutorialOnStart != null) {
@@ -160,6 +174,7 @@ class AppSettings {
       await prefs.setBool(_kHighContrast, highContrast);
       await prefs.setBool(_kHaptics, hapticsEnabled);
       await prefs.setBool(_kMusicEnabled, musicEnabled);
+      await prefs.setInt(_kMusicMode, musicMode.index);
       await prefs.setString(_kPlayerName, playerName);
       await prefs.setBool(_kShowTutorialOnStart, showTutorialOnStart);
     } catch (_) {
@@ -180,7 +195,8 @@ class AppSettings {
     highContrast = false;
     hapticsEnabled = true;
     musicEnabled = true;
-    SoundManager.instance.setMusicEnabled(true);
+    musicMode = ChristmasMusicMode.mix;
+    SoundManager.instance.resetMusicState();
     playerName = '';
     showTutorialOnStart = true;
     _notify();
@@ -194,6 +210,7 @@ class AppSettings {
         prefs.remove(_kHighContrast),
         prefs.remove(_kHaptics),
         prefs.remove(_kMusicEnabled),
+        prefs.remove(_kMusicMode),
         prefs.remove(_kPlayerName),
         prefs.remove(_kShowTutorialOnStart),
         prefs.remove('settings_show_tutorial_on_start'),
@@ -210,7 +227,8 @@ class AppSettings {
     highContrast = false;
     hapticsEnabled = true;
     musicEnabled = true;
-    SoundManager.instance.setMusicEnabled(true);
+    musicMode = ChristmasMusicMode.mix;
+    SoundManager.instance.resetMusicState();
     playerName = '';
     showTutorialOnStart = showTutorial;
     _notify();

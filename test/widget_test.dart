@@ -241,7 +241,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('PAC-VIDA'), findsOneWidget);
 
-    // Abrir ajustes y guardar nombre + modo deslizar + ritmo relajado
+    // Abrir ajustes y guardar nombre + modo deslizar + ritmo relajado + canción Cascabeles
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -251,12 +251,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Relajado'));
     await tester.pump();
+    await tester.ensureVisible(find.text('Cascabeles'));
+    await tester.tap(find.text('Cascabeles'));
+    await tester.pump();
     await tester.tap(find.text('Guardar ajustes'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('¡Hola, Sebastián!'), findsOneWidget);
     expect(AppSettings.controlMode, ControlMode.swipe);
+    expect(AppSettings.musicMode, ChristmasMusicMode.jingleBells);
     expect(tester.takeException(), isNull);
 
     AppSettings.resetForTest();
@@ -800,7 +804,7 @@ void main() {
   );
 
   testWidgets(
-    'desde la bienvenida pasa al tutorial animado de 6 pasos, personaliza nombre y ajustes y entra al menú',
+    'desde la bienvenida pasa al tutorial animado de 7 pasos (incluyendo retos y personalización), personaliza ajustes y entra al menú',
     (tester) async {
       AppSettings.resetForTest(showTutorial: true);
       tester.view.physicalSize = const Size(360, 740);
@@ -816,7 +820,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
 
       // Paso 1: Cómo se juega
-      expect(find.text('Paso 1 de 6'), findsOneWidget);
+      expect(find.text('Paso 1 de 7'), findsOneWidget);
       expect(find.text('¡Bienvenido a Pac-Vida!'), findsOneWidget);
       await tester.tap(find.text('Siguiente'));
       await tester.pump();
@@ -850,7 +854,17 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Paso 6: Personalizar nombre, controles y accesibilidad
+      // Paso 6: Retos, Misiones y Personalizar a Pac-Man
+      expect(find.text('Paso 6 de 7'), findsOneWidget);
+      expect(find.text('Retos, Misiones y Personalizar'), findsOneWidget);
+      expect(find.text('Misiones rápidas en cada partida'), findsOneWidget);
+      expect(find.text('Personaliza a Pac-Man por mérito'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 7: Personalizar nombre, controles y accesibilidad
       expect(find.text('Personaliza tu experiencia'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Laura');
       await tester.pump();
@@ -1003,7 +1017,7 @@ void main() {
         newShowTutorialOnStart: true,
       );
 
-      // 1. Bienvenida y tutorial en móvil compacto (360x640) con texto grande + alto contraste
+      // 1. Bienvenida y tutorial completo (incluyendo paso 6) en móvil compacto (360x640) con texto grande + alto contraste
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(const PacmanApp());
@@ -1011,7 +1025,18 @@ void main() {
       expect(find.text('¡Bienvenido a PAC-VIDA!'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.text('Omitir e ir al menú'));
+      await tester.tap(find.text('Ver tutorial animado'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      for (int step = 0; step < 5; step++) {
+        await tester.tap(find.text('Siguiente'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+      expect(find.text('Retos, Misiones y Personalizar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Omitir'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
