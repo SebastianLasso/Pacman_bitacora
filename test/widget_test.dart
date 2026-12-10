@@ -984,4 +984,54 @@ void main() {
       tester.view.resetDevicePixelRatio();
     },
   );
+
+  testWidgets(
+    'pantallas compactas vertical y horizontal con texto grande y alto contraste no tienen desbordes',
+    (tester) async {
+      await AppSettings.save(
+        newLargeText: true,
+        newHighContrast: true,
+        newControlMode: ControlMode.swipe,
+        newShowTutorialOnStart: true,
+      );
+
+      // 1. Bienvenida y tutorial en móvil compacto (360x640) con texto grande + alto contraste
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+      expect(find.text('¡Bienvenido a PAC-VIDA!'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Omitir e ir al menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.text('JUGAR'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 2. Modo horizontal en pantalla compacta (640x320) con Súper Poder y pausa
+      tester.view.physicalSize = const Size(640, 320);
+      await tester.pumpWidget(
+        const MaterialApp(home: GameScreen(initialQuizStreak: 10)),
+      );
+      await tester.pump();
+      expect(find.text('Empezar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Empezar'));
+      await tester.pump();
+      expect(find.text('PODER x2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Pausar'));
+      await tester.pump();
+      expect(find.text('PAUSA'), findsOneWidget);
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
 }

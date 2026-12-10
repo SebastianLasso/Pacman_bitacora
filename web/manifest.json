@@ -1,12 +1,12 @@
 {
-    "name": "flutter_application_pacman",
-    "short_name": "flutter_application_pacman",
+    "name": "Pac-Vida",
+    "short_name": "Pac-Vida",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#050812",
+    "theme_color": "#050812",
+    "description": "Pac-Vida: Pac-Man educativo con Habilidades para la Vida (OMS).",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

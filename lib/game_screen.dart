@@ -262,6 +262,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _confirmLandscapeStart() {
     if (!_awaitingLandscapeStart) return;
+    HapticsManager.selection();
     setState(() {
       _awaitingLandscapeStart = false;
     });
@@ -1460,6 +1461,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void toggleMute() {
+    HapticsManager.selection();
     setState(() => SoundManager.instance.toggleMuted());
     _focusNode.requestFocus();
   }
@@ -1886,10 +1888,11 @@ class _GameScreenState extends State<GameScreen>
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
       child: LayoutBuilder(
         builder: (context, hudConstraints) {
-          if (hudConstraints.maxWidth < 500) {
+          const minHudWidth = 720.0;
+          if (hudConstraints.maxWidth < minHudWidth) {
             return FittedBox(
               fit: BoxFit.scaleDown,
-              child: SizedBox(width: 500, child: hudRow),
+              child: SizedBox(width: minHudWidth, child: hudRow),
             );
           }
           return hudRow;
@@ -1902,9 +1905,10 @@ class _GameScreenState extends State<GameScreen>
     final isLandscape = constraints.maxWidth > constraints.maxHeight;
     final isCompactHeight = constraints.maxHeight < 420;
     final isResuming = widget.savedState != null;
+    final highContrast = AppSettings.highContrast;
 
     return Container(
-      color: const Color(0xFF050812),
+      color: highContrast ? Colors.black : const Color(0xFF050812),
       width: double.infinity,
       height: double.infinity,
       child: Center(
@@ -1918,11 +1922,11 @@ class _GameScreenState extends State<GameScreen>
             child: Container(
               padding: EdgeInsets.all(isCompactHeight ? 16 : 22),
               decoration: BoxDecoration(
-                color: const Color(0xFF0C152B),
+                color: highContrast ? Colors.black : const Color(0xFF0C152B),
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(
-                  color: Colors.cyanAccent.withAlpha(190),
-                  width: 2,
+                  color: Colors.cyanAccent.withAlpha(highContrast ? 255 : 190),
+                  width: highContrast ? 2.6 : 2,
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -2032,40 +2036,50 @@ class _GameScreenState extends State<GameScreen>
                   SizedBox(height: isCompactHeight ? 12 : 18),
                   SizedBox(
                     height: isCompactHeight ? 44 : 50,
-                    child: ElevatedButton.icon(
+                    child: ElevatedButton(
                       onPressed: _confirmLandscapeStart,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 24),
-                      label: const Text(
-                        'Empezar',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.yellow,
                         foregroundColor: const Color(0xFF07101F),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                         elevation: 8,
                         shadowColor: Colors.orangeAccent,
                       ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.play_arrow_rounded, size: 24),
+                            SizedBox(width: 6),
+                            Text(
+                              'Empezar',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
                   TextButton.icon(
                     onPressed: () => _returnToMenu(saveProgress: false),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.arrow_back_rounded,
                       size: 16,
-                      color: Colors.white60,
+                      color: highContrast ? Colors.white : Colors.white60,
                     ),
-                    label: const Text(
+                    label: Text(
                       'Volver al menú',
                       style: TextStyle(
-                        color: Colors.white60,
+                        color: highContrast ? Colors.white : Colors.white60,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),

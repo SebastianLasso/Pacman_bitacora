@@ -161,11 +161,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             decoration: BoxDecoration(
               color: highContrast ? Colors.black : const Color(0xFF0C152B),
               borderRadius: BorderRadius.circular(24),
@@ -186,7 +186,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               children: [
                 // Escena de bienvenida animada con Pac-Man saludando y fantasmitas
                 SizedBox(
-                  height: 112,
+                  height: 88,
                   child: AnimatedBuilder(
                     animation: _animController,
                     builder: (context, _) {
@@ -200,13 +200,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     },
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 const Text(
                   'PAC-VIDA',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.yellow,
-                    fontSize: 32,
+                    fontSize: 30,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 5,
                     shadows: [
@@ -214,56 +214,29 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     ],
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   welcomeTitle,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.cyanAccent,
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
-                  '¡Qué alegría tenerte por aquí! Recorre laberintos, supera retos de Habilidades para la Vida, desbloquea logros y activa el Súper Poder x2.',
+                  'Recorre laberintos, supera retos de Habilidades para la Vida, desbloquea logros y activa el Súper Poder x2. Mira el tutorial animado rápido o entra directo al menú.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: highContrast ? Colors.white : Colors.white70,
-                    fontSize: 13.5,
-                    height: 1.4,
+                    fontSize: 13,
+                    height: 1.35,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: highContrast
-                        ? const Color(0xFF101828)
-                        : const Color(0xFF132245),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.cyanAccent.withAlpha(
-                        highContrast ? 240 : 120,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    'Te preparamos un tutorial animado corto para aprender los controles, botones y personalizar tu nombre.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: highContrast ? Colors.white : Colors.white70,
-                      fontSize: 12,
-                      height: 1.32,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 SizedBox(
-                  height: 50,
+                  height: 48,
                   child: ElevatedButton(
                     onPressed: _startTutorialFromWelcome,
                     style: ElevatedButton.styleFrom(
