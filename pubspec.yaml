@@ -27,6 +27,7 @@ flutter:
 
   assets:
     - lib/assets/icono.png
+    - lib/assets/developer_sebastian.jpg
 
 flutter_launcher_icons:
   android: true

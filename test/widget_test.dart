@@ -1318,4 +1318,41 @@ void main() {
       tester.view.resetDevicePixelRatio();
     },
   );
+
+  testWidgets(
+    'la esquina del menú muestra la foto del autor y abre Acerca del Desarrollador sin desbordes',
+    (tester) async {
+      await AppSettings.save(
+        newLargeText: true,
+        newHighContrast: true,
+        newShowTutorialOnStart: false,
+      );
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      expect(find.byTooltip('Acerca del desarrollador'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Acerca del desarrollador'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('AUTOR Y DESARROLLADOR'), findsOneWidget);
+      expect(find.text('Sebastián Lasso'), findsOneWidget);
+      expect(find.text('sebastianlassosevilla19@gmail.com'), findsOneWidget);
+      expect(find.text('github.com/SebastianLasso'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Cerrar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('AUTOR Y DESARROLLADOR'), findsNothing);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
 }

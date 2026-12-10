@@ -36,3 +36,11 @@ flutter run -d chrome
 ```
 
 El despliegue automático a GitHub Pages se ejecuta en cada `push` a `main` mediante [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+
+## 👨‍💻 Autor y Desarrollador
+
+**Sebastián Lasso** — Desarrollador de Software en formación (Universidad del Valle) con formación técnica en Asistencia Administrativa (SENA), enfocado en aplicaciones móviles, soluciones digitales y automatización de procesos con Inteligencia Artificial.
+
+- **Contacto:** sebastianlassosevilla19@gmail.com
+- **Portafolio / GitHub:** https://github.com/SebastianLasso
+

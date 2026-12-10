@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'customize_pacman_screen.dart';
+import 'developer_about_dialog.dart';
 import 'game_screen.dart';
 import 'high_score_storage.dart';
 import 'multiplayer_screen.dart';
@@ -464,6 +465,123 @@ class _StartScreenState extends State<StartScreen>
             ),
           ),
         ),
+            Positioned(
+              top: 8,
+              left: 10,
+              child: Builder(
+                builder: (context) {
+                  final wide = MediaQuery.sizeOf(context).width >= 430;
+                  return Semantics(
+                    button: true,
+                    label: 'Acerca del desarrollador $kDeveloperName',
+                    child: Tooltip(
+                      message: 'Acerca del desarrollador',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => showDeveloperAboutDialog(context),
+                          borderRadius: BorderRadius.circular(24),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: wide ? 176 : 124,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(4, 4, 9, 4),
+                              decoration: BoxDecoration(
+                                color: highContrast
+                                    ? Colors.black
+                                    : const Color(0xFF101B35).withAlpha(235),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: Colors.amberAccent.withAlpha(
+                                    highContrast ? 255 : 175,
+                                  ),
+                                  width: highContrast ? 1.8 : 1.3,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.amberAccent.withAlpha(38),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 32,
+                                    height: 32,
+                                    padding: const EdgeInsets.all(1.5),
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          Colors.amberAccent,
+                                          Colors.cyanAccent,
+                                        ],
+                                      ),
+                                    ),
+                                    child: ClipOval(
+                                      child: Image.asset(
+                                        kDeveloperPhotoAsset,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) => Container(
+                                          color: const Color(0xFF132245),
+                                          alignment: Alignment.center,
+                                          child: const Icon(
+                                            Icons.person_rounded,
+                                            color: Colors.yellow,
+                                            size: 18,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          wide ? 'Desarrollado por' : 'Autor',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: highContrast
+                                                ? Colors.cyanAccent
+                                                : Colors.white70,
+                                            fontSize: 8.8,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.05,
+                                          ),
+                                        ),
+                                        Text(
+                                          wide ? kDeveloperName : 'Sebastián',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.yellow,
+                                            fontSize: 10.8,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
             Positioned(
               top: 8,
               right: 10,
