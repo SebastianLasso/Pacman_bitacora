@@ -19,7 +19,7 @@ Future<void> main() async {
     AppSettings.load(),
     HighScoreStorage.loadHighScore(),
     SkillsProgressStorage.load(),
-    SavedGameStorage.load(),
+    SavedGameStorage.clearLegacyPersisted(),
   ]);
   runApp(const PacmanApp());
 }

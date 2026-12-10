@@ -291,11 +291,8 @@ void main() {
     await SavedGameStorage.save(state);
     expect(SavedGameStorage.hasSavedGame, isTrue);
 
-    // Simulamos un reinicio en memoria y recargamos desde SharedPreferences.
-    SavedGameStorage.resetForTest();
-    expect(SavedGameStorage.hasSavedGame, isFalse);
-
-    final loaded = await SavedGameStorage.load();
+    // Validamos que SavedGameState serializa y reconstruye correctamente.
+    final loaded = SavedGameState.fromJson(state.toJson());
     expect(loaded, isNotNull);
     expect(loaded!.level, 3);
     expect(loaded.score, 480);
@@ -315,6 +312,11 @@ void main() {
 
     await SavedGameStorage.clear();
     expect(SavedGameStorage.hasSavedGame, isFalse);
-    expect(await SavedGameStorage.load(), isNull);
+
+    // También limpia partidas heredadas si existían en SharedPreferences.
+    SharedPreferences.setMockInitialValues({'pacman_saved_game_v1': '{}'});
+    await SavedGameStorage.clearLegacyPersisted();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('pacman_saved_game_v1'), isFalse);
   });
 }

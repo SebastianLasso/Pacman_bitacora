@@ -37,7 +37,6 @@ class _StartScreenState extends State<StartScreen>
     final loaded = await HighScoreStorage.loadHighScore();
     await SkillsProgressStorage.load();
     await AppSettings.load();
-    await SavedGameStorage.load();
     if (mounted) {
       setState(() => _highScore = loaded);
     }

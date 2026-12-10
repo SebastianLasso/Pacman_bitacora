@@ -323,9 +323,6 @@ class _GameScreenState extends State<GameScreen>
           !_awaitingLandscapeStart &&
           !userPaused &&
           !questionActive) {
-        if (lives > 0) {
-          unawaited(SavedGameStorage.save(_captureSavedState()));
-        }
         setState(() {
           userPaused = true;
           _lastTickElapsed = null;

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -360,94 +358,42 @@ class SavedGameState {
   }
 }
 
-/// Guarda y restaura una partida pausada cuando el jugador vuelve al menú.
+/// Guarda y restaura una partida pausada dentro de la sesión actual cuando el
+/// jugador sale con el botón Menú. Al cerrar y volver a abrir la app/enlace
+/// desde cero se inicia limpio con el botón JUGAR.
 class SavedGameStorage {
   SavedGameStorage._();
 
-  static const String _key = 'pacman_saved_game_v1';
+  static const String _legacyKey = 'pacman_saved_game_v1';
 
   static SavedGameState? _cached;
-  static Future<void>? _pendingOp;
-  static int _mutationVersion = 0;
 
   static SavedGameState? get cached => _cached;
 
   static bool get hasSavedGame => _cached != null;
 
-  static Future<SavedGameState?> load() async {
-    final pending = _pendingOp;
-    if (pending != null) {
-      try {
-        await pending;
-      } catch (_) {}
-    }
-    final versionBefore = _mutationVersion;
+  /// Limpia cualquier partida heredada de versiones anteriores en almacenamiento
+  /// local para garantizar un inicio limpio al abrir el enlace desde cero.
+  static Future<void> clearLegacyPersisted() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_key);
-      if (_mutationVersion != versionBefore) {
-        return _cached;
+      if (prefs.containsKey(_legacyKey)) {
+        await prefs.remove(_legacyKey);
       }
-      if (raw == null || raw.isEmpty) {
-        _cached = null;
-        return null;
-      }
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        _cached = SavedGameState.fromJson(decoded);
-        return _cached;
-      }
-      _cached = null;
-      return null;
     } catch (_) {
-      return _cached;
+      // Ignoramos si no hay almacenamiento local disponible en tests.
     }
   }
 
-  static Future<void> save(SavedGameState state) {
+  static Future<void> save(SavedGameState state) async {
     _cached = state;
-    _mutationVersion++;
-    final encoded = jsonEncode(state.toJson());
-    final previous = _pendingOp;
-    final op = () async {
-      if (previous != null) {
-        try {
-          await previous;
-        } catch (_) {}
-      }
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_key, encoded);
-      } catch (_) {
-        // Conservamos la partida en memoria si falla el almacenamiento local.
-      }
-    }();
-    _pendingOp = op;
-    return op;
   }
 
-  static Future<void> clear() {
+  static Future<void> clear() async {
     _cached = null;
-    _mutationVersion++;
-    final previous = _pendingOp;
-    final op = () async {
-      if (previous != null) {
-        try {
-          await previous;
-        } catch (_) {}
-      }
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove(_key);
-      } catch (_) {}
-    }();
-    _pendingOp = op;
-    return op;
   }
 
   static void resetForTest() {
     _cached = null;
-    _pendingOp = null;
-    _mutationVersion++;
   }
 }

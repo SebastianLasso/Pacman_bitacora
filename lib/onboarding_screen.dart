@@ -64,9 +64,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _skipToMenu() {
     HapticsManager.selection();
-    if (!widget.isReplay) {
-      unawaited(AppSettings.completeOnboarding());
-    }
     _exitToMenu();
   }
 
@@ -80,7 +77,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
         newPlayerName: _nameController.text,
-        newShowTutorialOnStart: widget.isReplay ? null : false,
       ),
     );
     _exitToMenu();

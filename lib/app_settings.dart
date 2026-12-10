@@ -74,7 +74,7 @@ class AppSettings {
   static const _kHighContrast = 'settings_high_contrast';
   static const _kHaptics = 'settings_haptics';
   static const _kPlayerName = 'settings_player_name';
-  static const _kShowTutorialOnStart = 'settings_show_tutorial_on_start';
+  static const _kShowTutorialOnStart = 'settings_show_tutorial_on_start_v2';
 
   /// Notificador global para que la app reaccione al instante a cambios de
   /// accesibilidad, nombre, controles o dificultad en cualquier pantalla.

@@ -782,7 +782,8 @@ void main() {
 
       expect(find.text('PAC-VIDA'), findsOneWidget);
       expect(find.text('JUGAR'), findsOneWidget);
-      expect(AppSettings.showTutorialOnStart, isFalse);
+      // Al volver a abrir desde cero sigue disponible la bienvenida por defecto.
+      expect(AppSettings.showTutorialOnStart, isTrue);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();
@@ -872,7 +873,7 @@ void main() {
       expect(AppSettings.difficulty, GameDifficulty.relaxed);
       expect(AppSettings.largeText, isTrue);
       expect(AppSettings.highContrast, isTrue);
-      expect(AppSettings.showTutorialOnStart, isFalse);
+      expect(AppSettings.showTutorialOnStart, isTrue);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();
