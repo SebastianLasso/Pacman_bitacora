@@ -10,6 +10,7 @@ void showLevelCompleteDialog(
   int quizStreak = 0,
 }) {
   final name = AppSettings.playerName;
+  final highContrast = AppSettings.highContrast;
   final subtitle = name.isNotEmpty
       ? '¡Gran trabajo, $name! Prepárate para el nivel ${level + 1}.'
       : '¡Prepárate para el nivel ${level + 1}!';
@@ -32,11 +33,11 @@ void showLevelCompleteDialog(
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0C152B),
+                    color: highContrast ? Colors.black : const Color(0xFF0C152B),
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(
-                      color: Colors.yellow.withAlpha(210),
-                      width: 2,
+                      color: Colors.yellow.withAlpha(highContrast ? 255 : 210),
+                      width: highContrast ? 2.6 : 2,
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -71,8 +72,8 @@ void showLevelCompleteDialog(
                       Text(
                         subtitle,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: highContrast ? Colors.white : Colors.white70,
                           fontSize: 13.5,
                         ),
                       ),

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_settings.dart';
 import 'game_screen.dart';
 import 'high_score_storage.dart';
-import 'how_to_play_dialog.dart';
+import 'onboarding_screen.dart';
 import 'saved_game_storage.dart';
 import 'settings_dialog.dart';
 import 'skills_progress_screen.dart';
@@ -49,7 +49,12 @@ class _StartScreenState extends State<StartScreen>
   }
 
   Future<void> _openHowToPlay() async {
-    await showHowToPlayDialog(context);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const OnboardingScreen(isReplay: true),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   @override
@@ -86,9 +91,10 @@ class _StartScreenState extends State<StartScreen>
         : '¡El laberinto te espera!';
     final savedGame = SavedGameStorage.cached;
     final hasSavedGame = savedGame != null;
+    final highContrast = AppSettings.highContrast;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF050812),
+      backgroundColor: highContrast ? Colors.black : const Color(0xFF050812),
       body: SafeArea(
         child: Stack(
           children: [
@@ -128,10 +134,13 @@ class _StartScreenState extends State<StartScreen>
                         ),
                       ),
                       const SizedBox(height: 5),
-                  const Text(
+                  Text(
                     'Come los puntos, consigue frutas y escapa de los fantasmas.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, height: 1.4),
+                    style: TextStyle(
+                      color: highContrast ? Colors.white : Colors.white70,
+                      height: 1.4,
+                    ),
                   ),
                   if (_highScore > 0) ...[
                     const SizedBox(height: 10),
@@ -169,20 +178,22 @@ class _StartScreenState extends State<StartScreen>
                     ),
                   ],
                   const SizedBox(height: 10),
-                  const _FeatureCard(
+                  _FeatureCard(
                     icon: Icons.psychology_rounded,
                     color: Colors.greenAccent,
                     title: 'Habilidades para la Vida',
                     description:
                         'Responde casos reales en frutas para activar el poder y ganar vidas.',
+                    highContrast: highContrast,
                   ),
                   const SizedBox(height: 7),
-                  const _FeatureCard(
+                  _FeatureCard(
                     icon: Icons.touch_app_rounded,
                     color: Colors.cyanAccent,
                     title: 'Controles táctiles y retos',
                     description:
                         'Desliza o usa el pad en laberintos con puertas móviles.',
+                    highContrast: highContrast,
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -276,7 +287,10 @@ class _StartScreenState extends State<StartScreen>
                   Text(
                     '${AppSettings.controlMode.label} (${AppSettings.controlMode.orientationLabel}) • Ritmo: ${AppSettings.difficulty.label}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+                    style: TextStyle(
+                      color: highContrast ? Colors.white70 : Colors.white38,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ],
               ),
@@ -331,12 +345,14 @@ class _FeatureCard extends StatelessWidget {
   final Color color;
   final String title;
   final String description;
+  final bool highContrast;
 
   const _FeatureCard({
     required this.icon,
     required this.color,
     required this.title,
     required this.description,
+    this.highContrast = false,
   });
 
   @override
@@ -345,9 +361,12 @@ class _FeatureCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF111A30),
+        color: highContrast ? const Color(0xFF0A1020) : const Color(0xFF111A30),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withAlpha(85)),
+        border: Border.all(
+          color: color.withAlpha(highContrast ? 235 : 85),
+          width: highContrast ? 1.8 : 1.0,
+        ),
       ),
       child: Row(
         children: [
@@ -367,8 +386,8 @@ class _FeatureCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   description,
-                  style: const TextStyle(
-                    color: Colors.white60,
+                  style: TextStyle(
+                    color: highContrast ? Colors.white : Colors.white60,
                     fontSize: 12,
                   ),
                 ),

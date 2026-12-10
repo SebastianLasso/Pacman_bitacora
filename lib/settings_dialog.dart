@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'haptics_manager.dart';
 
 /// Abre el panel de ajustes de perfil, dificultad y accesibilidad.
 Future<void> showSettingsDialog(BuildContext context) async {
@@ -53,6 +54,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
   late bool _largeText;
   late bool _highContrast;
   late bool _haptics;
+  late bool _showTutorialOnStart;
 
   @override
   void initState() {
@@ -63,6 +65,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
     _largeText = AppSettings.largeText;
     _highContrast = AppSettings.highContrast;
     _haptics = AppSettings.hapticsEnabled;
+    _showTutorialOnStart = AppSettings.showTutorialOnStart;
   }
 
   @override
@@ -80,8 +83,12 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
         newHighContrast: _highContrast,
         newHapticsEnabled: _haptics,
         newPlayerName: _nameController.text,
+        newShowTutorialOnStart: _showTutorialOnStart,
       ),
     );
+    if (_haptics) {
+      HapticsManager.selection();
+    }
     Navigator.of(context).pop();
   }
 
@@ -93,23 +100,23 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
         constraints: const BoxConstraints(maxWidth: 420),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF0C152B),
+            color: _highContrast ? Colors.black : const Color(0xFF0C152B),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: Colors.cyanAccent.withAlpha(180),
-              width: 1.8,
+              color: Colors.cyanAccent.withAlpha(_highContrast ? 255 : 180),
+              width: _highContrast ? 2.4 : 1.8,
             ),
             boxShadow: [
               BoxShadow(color: Colors.cyanAccent.withAlpha(45), blurRadius: 22),
             ],
           ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 4),
+                child: Row(
                   children: [
                     const Icon(
                       Icons.tune_rounded,
@@ -139,7 +146,14 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
 
                 // Nombre del jugador
                 const Text(
@@ -257,29 +271,55 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                 // Switches de accesibilidad
                 _ToggleRow(
                   icon: Icons.text_fields_rounded,
-                  title: 'Texto grande en retos',
-                  subtitle: 'Aumenta la lectura en preguntas',
+                  title: 'Texto grande',
+                  subtitle: 'Aumenta la lectura en toda la app',
                   value: _largeText,
-                  onChanged: (v) => setState(() => _largeText = v),
+                  onChanged: (v) {
+                    setState(() => _largeText = v);
+                    if (_haptics) HapticsManager.selection();
+                  },
                 ),
                 _ToggleRow(
                   icon: Icons.contrast_rounded,
                   title: 'Alto contraste',
-                  subtitle: 'Bordes y colores más nítidos',
+                  subtitle: 'Bordes, tablero y textos más nítidos',
                   value: _highContrast,
-                  onChanged: (v) => setState(() => _highContrast = v),
+                  onChanged: (v) {
+                    setState(() => _highContrast = v);
+                    if (_haptics) HapticsManager.selection();
+                  },
                 ),
                 _ToggleRow(
                   icon: Icons.vibration_rounded,
                   title: 'Vibración táctil',
-                  subtitle: 'Respuesta háptica al girar',
+                  subtitle: 'Respuesta háptica al girar, comer y logros',
                   value: _haptics,
-                  onChanged: (v) => setState(() => _haptics = v),
+                  onChanged: (v) {
+                    setState(() => _haptics = v);
+                    if (v) {
+                      AppSettings.hapticsEnabled = true;
+                      HapticsManager.medium();
+                    }
+                  },
                 ),
-                const SizedBox(height: 8),
-
-                SizedBox(
-                  height: 42,
+                _ToggleRow(
+                  icon: Icons.school_rounded,
+                  title: 'Tutorial al iniciar',
+                  subtitle: 'Muestra la guía animada al abrir el juego',
+                  value: _showTutorialOnStart,
+                  onChanged: (v) {
+                    setState(() => _showTutorialOnStart = v);
+                    if (_haptics) HapticsManager.selection();
+                  },
+                ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                child: SizedBox(
+                  height: 44,
                   child: ElevatedButton.icon(
                     onPressed: _saveAndClose,
                     icon: const Icon(Icons.check_rounded, size: 19),
@@ -299,8 +339,8 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

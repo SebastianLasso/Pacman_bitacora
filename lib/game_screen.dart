@@ -12,6 +12,7 @@ import 'effects.dart';
 import 'game_map.dart';
 import 'game_painter.dart';
 import 'ghost.dart';
+import 'haptics_manager.dart';
 import 'high_score_storage.dart';
 import 'level_complete_dialog.dart';
 import 'levels.dart';
@@ -20,6 +21,7 @@ import 'life_skills_bank.dart';
 import 'lose_dialog.dart';
 import 'saved_game_storage.dart';
 import 'score_display.dart';
+import 'settings_dialog.dart';
 import 'skills_progress_storage.dart';
 import 'sound_manager.dart';
 
@@ -747,6 +749,7 @@ class _GameScreenState extends State<GameScreen>
             pacmanY = dest[1].toDouble();
             pacmanTeleportCooldownMs = 500;
             SoundManager.instance.playTeleport();
+            HapticsManager.light();
             _spawnBurst(
               pacmanX,
               pacmanY,
@@ -854,6 +857,7 @@ class _GameScreenState extends State<GameScreen>
     } else if (cell == 3) {
       GameMap.layout[gy][gx] = 0;
       _despawnFruit(eaten: true);
+      HapticsManager.light();
       questionActive = true;
       _lastTickElapsed = null;
       unawaited(_triggerFruitChallenge(gx, gy));
@@ -890,6 +894,7 @@ class _GameScreenState extends State<GameScreen>
             : 0;
         score += kPowerDotPoints + streakBonus;
         SoundManager.instance.playPower();
+        HapticsManager.medium();
         _activateFrightenedMode();
         _spawnBurst(
           gx.toDouble(),
@@ -1126,9 +1131,7 @@ class _GameScreenState extends State<GameScreen>
       quizStreak = 0;
       _activateFrightenedMode(superPower: true);
       SoundManager.instance.playSuperPower();
-      if (AppSettings.hapticsEnabled) {
-        HapticFeedback.heavyImpact();
-      }
+      HapticsManager.heavy();
       for (final c in const [
         Colors.yellow,
         Colors.cyanAccent,
@@ -1186,6 +1189,7 @@ class _GameScreenState extends State<GameScreen>
       unawaited(HighScoreStorage.saveIfHigher(score));
     }
     SoundManager.instance.playLevelComplete();
+    HapticsManager.medium();
     showLevelCompleteDialog(
       context,
       level,
@@ -1207,9 +1211,7 @@ class _GameScreenState extends State<GameScreen>
           ghostComboCount += 1;
           score += points;
           SoundManager.instance.playEatGhost();
-          if (AppSettings.hapticsEnabled) {
-            HapticFeedback.mediumImpact();
-          }
+          HapticsManager.medium();
           g.eatenThisLevel = true;
           _spawnBurst(
             g.x,
@@ -1325,6 +1327,7 @@ class _GameScreenState extends State<GameScreen>
     lives -= 1; // el corazón se resta de inmediato
     ghostProjectiles.clear();
     SoundManager.instance.playDeath();
+    HapticsManager.heavy();
   }
 
   void _updateDeath(int deltaMs) {
@@ -1396,8 +1399,8 @@ class _GameScreenState extends State<GameScreen>
   void changeDirection(String newDirection, {bool haptic = false}) {
     if (nextDirection != newDirection) {
       nextDirection = newDirection;
-      if (haptic && AppSettings.hapticsEnabled) {
-        HapticFeedback.selectionClick();
+      if (haptic) {
+        HapticsManager.selection();
       }
       // En modo Joystick actualizamos el resaltado de la flecha activa.
       if (AppSettings.controlMode == ControlMode.pad && mounted) {
@@ -1408,11 +1411,46 @@ class _GameScreenState extends State<GameScreen>
 
   void togglePause() {
     if (!gameRunning || _awaitingLandscapeStart || questionActive) return;
+    HapticsManager.selection();
     setState(() {
       userPaused = !userPaused;
       _lastTickElapsed = null;
     });
     _focusNode.requestFocus(); // para que las flechas sigan funcionando
+  }
+
+  /// Permite ajustar ritmo, controles, nombre y accesibilidad desde la pausa
+  /// aplicando los cambios en caliente sobre la partida actual.
+  Future<void> _openInGameSettings() async {
+    final wasSwipe = AppSettings.controlMode == ControlMode.swipe;
+    await showSettingsDialog(context);
+    if (!mounted) return;
+    final isNowSwipe = AppSettings.controlMode == ControlMode.swipe;
+    final difficulty = AppSettings.difficulty;
+    final normalSpeed = Levels.ghostSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+    final frightSpeed = Levels.frightenedSpeedForLevel(
+      level,
+      difficulty: difficulty,
+    );
+    setState(() {
+      for (final g in ghosts) {
+        g.normalSpeed = normalSpeed;
+        g.frightenedSpeed = frightSpeed;
+      }
+      if (!wasSwipe && isNowSwipe) {
+        _awaitingLandscapeStart = true;
+        userPaused = false;
+        _stopLoop();
+      } else if (wasSwipe && !isNowSwipe) {
+        _awaitingLandscapeStart = false;
+      }
+      _syncRenderData();
+    });
+    _applyOrientation();
+    _frameNotifier.value++;
   }
 
   void _returnToMenu({bool saveProgress = true}) {
@@ -1670,6 +1708,7 @@ class _GameScreenState extends State<GameScreen>
   Widget _directionButton(String dir, IconData icon, double size) {
     final canControl = gameRunning && !userPaused && !questionActive;
     final active = nextDirection == dir && canControl;
+    final highContrast = AppSettings.highContrast;
     return Semantics(
       button: true,
       label: _directionLabel(dir),
@@ -1677,11 +1716,15 @@ class _GameScreenState extends State<GameScreen>
         width: size,
         height: size,
         child: Material(
-          color: active ? const Color(0xFF1F3E7A) : const Color(0xFF162B56),
+          color: active
+              ? (highContrast ? const Color(0xFF0D47A1) : const Color(0xFF1F3E7A))
+              : (highContrast ? Colors.black : const Color(0xFF162B56)),
           shape: CircleBorder(
             side: BorderSide(
-              color: active ? Colors.yellow : const Color(0xFF42A5F5),
-              width: 2,
+              color: active
+                  ? Colors.yellow
+                  : (highContrast ? Colors.cyanAccent : const Color(0xFF42A5F5)),
+              width: highContrast ? 2.4 : 2.0,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -2184,68 +2227,98 @@ class _GameScreenState extends State<GameScreen>
               ),
               if (userPaused)
                 Container(
-                  color: Colors.black.withAlpha(195),
+                  color: Colors.black.withAlpha(AppSettings.highContrast ? 230 : 195),
                   alignment: Alignment.center,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.pause_circle_filled,
-                        color: Colors.yellow,
-                        size: 40,
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'PAUSA',
-                        style: TextStyle(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.pause_circle_filled,
                           color: Colors.yellow,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 5,
+                          size: 36,
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: togglePause,
-                            icon: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Continuar'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.yellow,
-                              foregroundColor: const Color(0xFF07101F),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'PAUSA',
+                          style: TextStyle(
+                            color: Colors.yellow,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 4,
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _returnToMenu,
-                            icon: const Icon(Icons.home_rounded, size: 18),
-                            label: const Text('Menú'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white54),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 7,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            ElevatedButton.icon(
+                              onPressed: togglePause,
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 17,
                               ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              label: const Text('Continuar'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.yellow,
+                                foregroundColor: const Color(0xFF07101F),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            OutlinedButton.icon(
+                              onPressed: _openInGameSettings,
+                              icon: const Icon(
+                                Icons.tune_rounded,
+                                size: 17,
+                                color: Colors.cyanAccent,
+                              ),
+                              label: const Text('Ajustes'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.cyanAccent,
+                                side: BorderSide(
+                                  color: Colors.cyanAccent.withAlpha(
+                                    AppSettings.highContrast ? 255 : 170,
+                                  ),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _returnToMenu,
+                              icon: const Icon(Icons.home_rounded, size: 17),
+                              label: const Text('Menú'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: AppSettings.highContrast
+                                      ? Colors.white
+                                      : Colors.white54,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],

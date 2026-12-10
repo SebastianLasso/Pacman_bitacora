@@ -149,6 +149,7 @@ void main() {
       newHighContrast: true,
       newHapticsEnabled: false,
       newPlayerName: '  Sebastián  ',
+      newShowTutorialOnStart: true,
     );
     expect(AppSettings.difficulty, GameDifficulty.relaxed);
     expect(AppSettings.controlMode, ControlMode.swipe);
@@ -156,6 +157,15 @@ void main() {
     expect(AppSettings.highContrast, isTrue);
     expect(AppSettings.hapticsEnabled, isFalse);
     expect(AppSettings.playerName, 'Sebastián');
+    expect(AppSettings.showTutorialOnStart, isTrue);
+
+    int notifications = 0;
+    void listener() => notifications++;
+    AppSettings.notifier.addListener(listener);
+    await AppSettings.completeOnboarding();
+    AppSettings.notifier.removeListener(listener);
+    expect(AppSettings.showTutorialOnStart, isFalse);
+    expect(notifications, greaterThanOrEqualTo(1));
     AppSettings.resetForTest();
   });
 

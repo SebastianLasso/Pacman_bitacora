@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'haptics_manager.dart';
 import 'skills_progress_storage.dart';
 import 'sound_manager.dart';
 
@@ -22,6 +23,7 @@ class AchievementToast {
 
     dismissCurrent();
     SoundManager.instance.playAchievement();
+    HapticsManager.medium();
 
     late final OverlayEntry entry;
     entry = OverlayEntry(
@@ -96,7 +98,10 @@ class _AchievementToastBannerState extends State<_AchievementToastBanner>
   @override
   Widget build(BuildContext context) {
     final a = widget.achievement;
-    final scale = AppSettings.textScale;
+    final currentTextScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scale = currentTextScale >= AppSettings.textScale - 0.01
+        ? 1.0
+        : AppSettings.textScale;
     final highContrast = AppSettings.highContrast;
 
     return IgnorePointer(

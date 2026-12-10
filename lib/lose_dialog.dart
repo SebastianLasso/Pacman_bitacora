@@ -11,6 +11,7 @@ void showLoseDialog(
   VoidCallback? onMenu,
 }) {
   final name = AppSettings.playerName;
+  final highContrast = AppSettings.highContrast;
   final message = name.isNotEmpty
       ? '¡Buen intento, $name! Cada partida suma práctica.'
       : 'Los fantasmas te atraparon. ¡Suerte a la próxima!';
@@ -33,14 +34,14 @@ void showLoseDialog(
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0C152B),
+                    color: highContrast ? Colors.black : const Color(0xFF0C152B),
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(
                       color: (isNewRecord
                               ? Colors.amberAccent
                               : Colors.redAccent)
-                          .withAlpha(210),
-                      width: 2,
+                          .withAlpha(highContrast ? 255 : 210),
+                      width: highContrast ? 2.6 : 2,
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -82,8 +83,8 @@ void showLoseDialog(
                       Text(
                         message,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: highContrast ? Colors.white : Colors.white70,
                           fontSize: 13.5,
                         ),
                       ),
@@ -133,19 +134,35 @@ void showLoseDialog(
                         children: [
                           if (onMenu != null) ...[
                             Expanded(
-                              child: OutlinedButton.icon(
+                              child: OutlinedButton(
                                 onPressed: () {
                                   Navigator.of(context).pop();
                                   onMenu();
                                 },
-                                icon: const Icon(Icons.home_rounded, size: 18),
-                                label: const Text('Menú'),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Colors.white38),
+                                  side: BorderSide(
+                                    color: highContrast
+                                        ? Colors.white
+                                        : Colors.white38,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(13),
+                                  ),
+                                ),
+                                child: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.home_rounded, size: 18),
+                                      SizedBox(width: 5),
+                                      Text('Menú'),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -154,22 +171,36 @@ void showLoseDialog(
                           ],
                           Expanded(
                             flex: 2,
-                            child: ElevatedButton.icon(
+                            child: ElevatedButton(
                               onPressed: () {
                                 Navigator.of(context).pop();
                                 onRetry();
                               },
-                              icon: const Icon(Icons.refresh_rounded, size: 19),
-                              label: const Text(
-                                'Intentar de nuevo',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
                               style: ElevatedButton.styleFrom(
                                 minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
                                 backgroundColor: Colors.yellow,
                                 foregroundColor: const Color(0xFF07101F),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.refresh_rounded, size: 19),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Intentar de nuevo',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

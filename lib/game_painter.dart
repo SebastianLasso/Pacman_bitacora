@@ -181,6 +181,16 @@ class GamePainter extends CustomPainter {
 
     // Cuerpo de la fruta
     canvas.drawCircle(center, radius, Paint()..color = color);
+    if (highContrast) {
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    }
 
     // Brillito (highlight)
     canvas.drawCircle(
@@ -381,6 +391,18 @@ class GamePainter extends CustomPainter {
     }
 
     canvas.drawArc(rect, mouthHalf, 2 * pi - mouthHalf * 2, true, bodyPaint);
+    if (highContrast && !dying) {
+      canvas.drawArc(
+        rect,
+        mouthHalf,
+        2 * pi - mouthHalf * 2,
+        true,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    }
     canvas.restore();
 
     // Ojo (se dibuja sin rotar). Su posición depende de hacia dónde mira
@@ -525,6 +547,15 @@ class GamePainter extends CustomPainter {
       }
       path.close();
       canvas.drawPath(path, paint);
+      if (highContrast) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
 
       // Ojos
       if (ghost.mode != GhostMode.frightened) {

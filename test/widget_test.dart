@@ -219,21 +219,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(const PacmanApp());
 
-    // Abrir guía interactiva (StartScreen tiene animación infinita, usamos pump)
+    // Abrir guía interactiva animada desde el botón "?" del menú
     await tester.tap(find.byTooltip('Cómo jugar'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('1. Elige tu estilo de control'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('¡Bienvenido a Pac-Vida!'), findsOneWidget);
     await tester.tap(find.text('Siguiente'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('2. Frutas = Retos de Vida'), findsOneWidget);
-    await tester.tap(find.text('Siguiente'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('¡Entendido!'));
-    await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Controles y botones del juego'), findsOneWidget);
+    await tester.tap(find.text('Omitir'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('PAC-VIDA'), findsOneWidget);
 
     // Abrir ajustes y guardar nombre + modo deslizar + ritmo relajado
     await tester.tap(find.byTooltip('Ajustes'));
@@ -753,6 +751,205 @@ void main() {
       }
 
       expect(sawFruitInLevel2, isTrue);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'la bienvenida de Pac-Man aparece antes del tutorial y permite omitir directamente a JUGAR',
+    (tester) async {
+      AppSettings.resetForTest(showTutorial: true);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      expect(find.text('PAC-VIDA'), findsOneWidget);
+      expect(find.text('¡Bienvenido a PAC-VIDA!'), findsOneWidget);
+      expect(find.text('Ver tutorial animado'), findsOneWidget);
+      expect(find.text('Omitir e ir al menú'), findsOneWidget);
+      expect(find.text('JUGAR'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Omitir e ir al menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+
+      expect(find.text('PAC-VIDA'), findsOneWidget);
+      expect(find.text('JUGAR'), findsOneWidget);
+      expect(AppSettings.showTutorialOnStart, isFalse);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'desde la bienvenida pasa al tutorial animado de 6 pasos, personaliza nombre y ajustes y entra al menú',
+    (tester) async {
+      AppSettings.resetForTest(showTutorial: true);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      // Pantalla de bienvenida de Pac-Man antes de entrar al tutorial
+      expect(find.text('¡Bienvenido a PAC-VIDA!'), findsOneWidget);
+      await tester.tap(find.text('Ver tutorial animado'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Paso 1: Cómo se juega
+      expect(find.text('Paso 1 de 6'), findsOneWidget);
+      expect(find.text('¡Bienvenido a Pac-Vida!'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 2: Controles y botones
+      expect(find.text('Controles y botones del juego'), findsOneWidget);
+      expect(find.text('Pausar y Menú (con Continuar)'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 3: Frutas = Retos de Vida
+      expect(find.text('Frutas = Retos de Vida'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 4: Botón especial de rachas
+      expect(find.text('Botón especial: SÚPER PODER x2'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 5: Logros y Mis Habilidades
+      expect(find.text('Logros y Mis Habilidades'), findsOneWidget);
+      expect(find.text('Bronce'), findsOneWidget);
+      expect(find.text('Plata'), findsOneWidget);
+      expect(find.text('Oro'), findsOneWidget);
+      await tester.tap(find.text('Siguiente'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Paso 6: Personalizar nombre, controles y accesibilidad
+      expect(find.text('Personaliza tu experiencia'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Laura');
+      await tester.pump();
+      expect(
+        find.text('¡Hola, Laura! Todo listo para jugar'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Deslizar'));
+      await tester.pump();
+      await tester.tap(find.text('Relajado'));
+      await tester.pump();
+
+      // Activamos Texto grande y Alto contraste en vivo desde el tutorial
+      await tester.tap(find.byType(Switch).at(0));
+      await tester.pump();
+      await tester.tap(find.byType(Switch).at(1));
+      await tester.pump();
+
+      await tester.tap(find.text('¡Listo, ir al menú!'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+
+      expect(find.text('¡Hola, Laura!'), findsOneWidget);
+      expect(find.text('JUGAR'), findsOneWidget);
+      expect(AppSettings.playerName, 'Laura');
+      expect(AppSettings.controlMode, ControlMode.swipe);
+      expect(AppSettings.difficulty, GameDifficulty.relaxed);
+      expect(AppSettings.largeText, isTrue);
+      expect(AppSettings.highContrast, isTrue);
+      expect(AppSettings.showTutorialOnStart, isFalse);
+      expect(tester.takeException(), isNull);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'todas las configuraciones de accesibilidad y ajustes en pausa funcionan en toda la app sin desbordes',
+    (tester) async {
+      await AppSettings.save(
+        newPlayerName: 'Sofía',
+        newLargeText: true,
+        newHighContrast: true,
+        newHapticsEnabled: true,
+        newDifficulty: GameDifficulty.relaxed,
+        newControlMode: ControlMode.pad,
+        newShowTutorialOnStart: false,
+      );
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+
+      await tester.pumpWidget(const PacmanApp());
+      await tester.pump();
+
+      // Texto grande aplicado globalmente por MaterialApp
+      final menuContext = tester.element(find.text('PAC-VIDA'));
+      expect(
+        MediaQuery.textScalerOf(menuContext).scale(1.0),
+        closeTo(AppSettings.textScale, 0.01),
+      );
+      expect(find.text('¡Hola, Sofía!'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Mis Habilidades personalizado y sin desbordes con texto grande + alto contraste
+      await tester.ensureVisible(find.textContaining('Mis Habilidades'));
+      await tester.tap(find.textContaining('Mis Habilidades'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Habilidades de Sofía'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // Entramos al juego, abrimos Pausa -> Ajustes y cambiamos ritmo en caliente
+      await tester.ensureVisible(find.text('JUGAR'));
+      await tester.tap(find.text('JUGAR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+
+      final gameContext = tester.element(find.byType(GameScreen));
+      expect(
+        MediaQuery.textScalerOf(gameContext).scale(1.0),
+        closeTo(AppSettings.textScale, 0.01),
+      );
+
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
+      expect(find.text('PAUSA'), findsOneWidget);
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Ajustes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Ajustes y Accesibilidad'), findsOneWidget);
+
+      await tester.tap(find.text('Desafío'));
+      await tester.pump();
+      await tester.tap(find.text('Guardar ajustes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(AppSettings.difficulty, GameDifficulty.challenge);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();

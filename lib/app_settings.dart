@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum ControlMode {
@@ -73,6 +74,11 @@ class AppSettings {
   static const _kHighContrast = 'settings_high_contrast';
   static const _kHaptics = 'settings_haptics';
   static const _kPlayerName = 'settings_player_name';
+  static const _kShowTutorialOnStart = 'settings_show_tutorial_on_start';
+
+  /// Notificador global para que la app reaccione al instante a cambios de
+  /// accesibilidad, nombre, controles o dificultad en cualquier pantalla.
+  static final ValueNotifier<int> notifier = ValueNotifier<int>(0);
 
   static GameDifficulty difficulty = GameDifficulty.classic;
   static ControlMode controlMode = ControlMode.pad;
@@ -80,8 +86,13 @@ class AppSettings {
   static bool highContrast = false;
   static bool hapticsEnabled = true;
   static String playerName = '';
+  static bool showTutorialOnStart = true;
 
-  static double get textScale => largeText ? 1.16 : 1.0;
+  static double get textScale => largeText ? 1.15 : 1.0;
+
+  static void _notify() {
+    notifier.value++;
+  }
 
   static Future<void> load() async {
     try {
@@ -102,6 +113,9 @@ class AppSettings {
       highContrast = prefs.getBool(_kHighContrast) ?? highContrast;
       hapticsEnabled = prefs.getBool(_kHaptics) ?? hapticsEnabled;
       playerName = prefs.getString(_kPlayerName) ?? playerName;
+      showTutorialOnStart =
+          prefs.getBool(_kShowTutorialOnStart) ?? showTutorialOnStart;
+      _notify();
     } catch (_) {
       // En tests sin almacenamiento nativo conservamos los valores en memoria.
     }
@@ -114,6 +128,7 @@ class AppSettings {
     bool? newHighContrast,
     bool? newHapticsEnabled,
     String? newPlayerName,
+    bool? newShowTutorialOnStart,
   }) async {
     if (newDifficulty != null) difficulty = newDifficulty;
     if (newControlMode != null) controlMode = newControlMode;
@@ -121,6 +136,10 @@ class AppSettings {
     if (newHighContrast != null) highContrast = newHighContrast;
     if (newHapticsEnabled != null) hapticsEnabled = newHapticsEnabled;
     if (newPlayerName != null) playerName = newPlayerName.trim();
+    if (newShowTutorialOnStart != null) {
+      showTutorialOnStart = newShowTutorialOnStart;
+    }
+    _notify();
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -130,17 +149,24 @@ class AppSettings {
       await prefs.setBool(_kHighContrast, highContrast);
       await prefs.setBool(_kHaptics, hapticsEnabled);
       await prefs.setString(_kPlayerName, playerName);
+      await prefs.setBool(_kShowTutorialOnStart, showTutorialOnStart);
     } catch (_) {
       // Conservamos en memoria si falla el almacenamiento local.
     }
   }
 
-  static void resetForTest() {
+  static Future<void> completeOnboarding() {
+    return save(newShowTutorialOnStart: false);
+  }
+
+  static void resetForTest({bool showTutorial = false}) {
     difficulty = GameDifficulty.classic;
     controlMode = ControlMode.pad;
     largeText = false;
     highContrast = false;
     hapticsEnabled = true;
     playerName = '';
+    showTutorialOnStart = showTutorial;
+    _notify();
   }
 }

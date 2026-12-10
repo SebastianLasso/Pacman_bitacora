@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_settings.dart';
+
 class ScoreDisplay extends StatelessWidget {
   final int level;
   final int score;
@@ -24,6 +26,13 @@ class ScoreDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final highContrast = AppSettings.highContrast;
+    final btnBg = highContrast ? Colors.black : const Color(0xFF101B35);
+    final btnBorder = BorderSide(
+      color: highContrast ? Colors.cyanAccent : Colors.blue.shade300,
+      width: highContrast ? 1.8 : 1.0,
+    );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Column(
@@ -34,6 +43,7 @@ class ScoreDisplay extends StatelessWidget {
                 icon: Icons.flag_rounded,
                 label: 'NIVEL $level',
                 color: Colors.cyanAccent,
+                highContrast: highContrast,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -42,6 +52,7 @@ class ScoreDisplay extends StatelessWidget {
                   label: 'Score: $score',
                   color: Colors.yellow,
                   centered: true,
+                  highContrast: highContrast,
                 ),
               ),
               const SizedBox(width: 8),
@@ -62,37 +73,59 @@ class ScoreDisplay extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: onReset,
-                  icon: const Icon(Icons.refresh_rounded, size: 19),
-                  label: const Text('Reiniciar'),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     foregroundColor: Colors.yellow,
-                    side: BorderSide(color: Colors.blue.shade300),
-                    backgroundColor: const Color(0xFF101B35),
+                    side: btnBorder,
+                    backgroundColor: btnBg,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.refresh_rounded, size: 19),
+                        SizedBox(width: 6),
+                        Text('Reiniciar'),
+                      ],
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: onTogglePause,
-                  icon: Icon(
-                    isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    size: 19,
-                  ),
-                  label: Text(isPaused ? 'Continuar' : 'Pausar'),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     foregroundColor: Colors.yellow,
-                    side: BorderSide(color: Colors.blue.shade300),
-                    backgroundColor: const Color(0xFF101B35),
+                    side: btnBorder,
+                    backgroundColor: btnBg,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isPaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(isPaused ? 'Continuar' : 'Pausar'),
+                      ],
                     ),
                   ),
                 ),
@@ -112,8 +145,8 @@ class ScoreDisplay extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         foregroundColor:
                             isMuted ? Colors.white54 : Colors.yellow,
-                        side: BorderSide(color: Colors.blue.shade300),
-                        backgroundColor: const Color(0xFF101B35),
+                        side: btnBorder,
+                        backgroundColor: btnBg,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -141,12 +174,14 @@ class _Badge extends StatelessWidget {
   final String label;
   final Color color;
   final bool centered;
+  final bool highContrast;
 
   const _Badge({
     required this.icon,
     required this.label,
     required this.color,
     this.centered = false,
+    this.highContrast = false,
   });
 
   @override
@@ -155,9 +190,12 @@ class _Badge extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 38),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xFF101B35),
+        color: highContrast ? Colors.black : const Color(0xFF101B35),
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: color.withAlpha(120)),
+        border: Border.all(
+          color: color.withAlpha(highContrast ? 255 : 120),
+          width: highContrast ? 1.8 : 1.0,
+        ),
       ),
       child: Row(
         mainAxisAlignment:

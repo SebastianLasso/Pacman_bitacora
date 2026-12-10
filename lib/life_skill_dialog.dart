@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'constants.dart';
+import 'haptics_manager.dart';
 import 'life_skills_bank.dart';
 import 'sound_manager.dart';
 
@@ -188,14 +188,13 @@ class _LifeSkillDialogCardState extends State<_LifeSkillDialogCard> {
 
   void _selectOption(int index) {
     if (_answered) return;
-    if (AppSettings.hapticsEnabled) {
-      HapticFeedback.selectionClick();
-    }
     final correct = index == widget.question.correctIndex;
     if (correct) {
       SoundManager.instance.playCorrectAnswer();
+      HapticsManager.medium();
     } else {
       SoundManager.instance.playWrongAnswer();
+      HapticsManager.light();
     }
     setState(() => _selectedIndex = index);
   }
@@ -203,7 +202,10 @@ class _LifeSkillDialogCardState extends State<_LifeSkillDialogCard> {
   @override
   Widget build(BuildContext context) {
     final skill = widget.question.skill;
-    final scale = AppSettings.textScale;
+    final currentTextScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scale = currentTextScale >= AppSettings.textScale - 0.01
+        ? 1.0
+        : AppSettings.textScale;
     final highContrast = AppSettings.highContrast;
     final borderColor = _answered
         ? (_isCorrect ? Colors.greenAccent : Colors.orangeAccent)
@@ -234,13 +236,17 @@ class _LifeSkillDialogCardState extends State<_LifeSkillDialogCard> {
                 children: [
                   Icon(_themeIcon, color: _themeColor, size: 14),
                   const SizedBox(width: 4),
-                  Text(
-                    _headerLabel,
-                    style: TextStyle(
-                      color: _themeColor,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                  Flexible(
+                    child: Text(
+                      _headerLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _themeColor,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ),
                 ],
@@ -251,12 +257,16 @@ class _LifeSkillDialogCardState extends State<_LifeSkillDialogCard> {
               children: [
                 Icon(skill.icon, color: skill.color, size: 15),
                 const SizedBox(width: 4),
-                Text(
-                  skill.label,
-                  style: TextStyle(
-                    color: skill.color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    skill.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: skill.color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],

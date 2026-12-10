@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'achievement_toast.dart';
+import 'app_settings.dart';
 import 'life_skill_dialog.dart';
 import 'life_skills_bank.dart';
 import 'skills_progress_storage.dart';
@@ -103,15 +104,19 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
         ? 0
         : ((totalCorrect / totalAttempts) * 100).round();
     final mastered = SkillsProgressStorage.masteredSkillsCount;
+    final highContrast = AppSettings.highContrast;
+    final playerName = AppSettings.playerName;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF050812),
+      backgroundColor: highContrast ? Colors.black : const Color(0xFF050812),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B1429),
+        backgroundColor: highContrast ? Colors.black : const Color(0xFF0B1429),
         foregroundColor: Colors.yellow,
-        title: const Text(
-          'Mis Habilidades',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        title: Text(
+          playerName.isNotEmpty
+              ? 'Habilidades de $playerName'
+              : 'Mis Habilidades',
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
           if (totalAttempts > 0)
@@ -130,9 +135,14 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF0F1B35),
+                color: highContrast
+                    ? const Color(0xFF0A1020)
+                    : const Color(0xFF0F1B35),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.cyanAccent.withAlpha(110)),
+                border: Border.all(
+                  color: Colors.cyanAccent.withAlpha(highContrast ? 255 : 110),
+                  width: highContrast ? 2.0 : 1.0,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,9 +156,12 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Acierta 3 casos de una habilidad (jugando o practicando aquí) para dominarla.',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                    style: TextStyle(
+                      color: highContrast ? Colors.white : Colors.white70,
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -192,17 +205,19 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
         .clamp(0.0, 1.0);
     final rankLabel = _rankLabel(correct);
     final rankColor = _rankColor(correct);
+    final highContrast = AppSettings.highContrast;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E172E),
+        color: highContrast ? const Color(0xFF0A1020) : const Color(0xFF0E172E),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: correct >= SkillsProgressStorage.masteryTarget
-              ? Colors.amberAccent.withAlpha(170)
-              : skill.color.withAlpha(90),
+              ? Colors.amberAccent.withAlpha(highContrast ? 255 : 170)
+              : skill.color.withAlpha(highContrast ? 235 : 90),
+          width: highContrast ? 1.8 : 1.0,
         ),
       ),
       child: Column(
@@ -265,8 +280,8 @@ class _SkillsProgressScreenState extends State<SkillsProgressScreen> {
           const SizedBox(height: 6),
           Text(
             skill.meaning,
-            style: const TextStyle(
-              color: Colors.white70,
+            style: TextStyle(
+              color: highContrast ? Colors.white : Colors.white70,
               fontSize: 11.5,
               height: 1.3,
             ),
