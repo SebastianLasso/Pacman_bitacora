@@ -6,7 +6,12 @@ import 'app_settings.dart';
 import 'haptics_manager.dart';
 
 /// Abre el panel de ajustes de perfil, dificultad y accesibilidad.
-Future<void> showSettingsDialog(BuildContext context) async {
+/// Si [lockDifficulty] es `true` (partida iniciada o en pausa), bloquea el
+/// cambio de dificultad para evitar trampa durante el juego.
+Future<void> showSettingsDialog(
+  BuildContext context, {
+  bool lockDifficulty = false,
+}) async {
   await showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -14,11 +19,11 @@ Future<void> showSettingsDialog(BuildContext context) async {
     barrierColor: Colors.black.withAlpha(185),
     transitionDuration: const Duration(milliseconds: 230),
     pageBuilder: (context, animation, secondaryAnimation) {
-      return const SafeArea(
+      return SafeArea(
         child: Center(
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: _SettingsDialogCard(),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: _SettingsDialogCard(lockDifficulty: lockDifficulty),
           ),
         ),
       );
@@ -41,7 +46,9 @@ Future<void> showSettingsDialog(BuildContext context) async {
 }
 
 class _SettingsDialogCard extends StatefulWidget {
-  const _SettingsDialogCard();
+  final bool lockDifficulty;
+
+  const _SettingsDialogCard({required this.lockDifficulty});
 
   @override
   State<_SettingsDialogCard> createState() => _SettingsDialogCardState();
@@ -77,7 +84,7 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
   void _saveAndClose() {
     unawaited(
       AppSettings.save(
-        newDifficulty: _difficulty,
+        newDifficulty: widget.lockDifficulty ? null : _difficulty,
         newControlMode: _controlMode,
         newLargeText: _largeText,
         newHighContrast: _highContrast,
@@ -236,13 +243,38 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                 const SizedBox(height: 8),
 
                 // Dificultad / Velocidad
-                const Text(
-                  'Ritmo del juego',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    const Text(
+                      'Ritmo del juego',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (widget.lockDifficulty) ...[
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.lock_rounded,
+                        color: Colors.amberAccent,
+                        size: 13,
+                      ),
+                      const SizedBox(width: 3),
+                      const Flexible(
+                        child: Text(
+                          'Bloqueado en partida',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 5),
                 Row(
@@ -252,7 +284,13 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                         child: _DifficultyChip(
                           difficulty: diff,
                           selected: _difficulty == diff,
-                          onTap: () => setState(() => _difficulty = diff),
+                          locked: widget.lockDifficulty,
+                          onTap: widget.lockDifficulty
+                              ? null
+                              : () {
+                                  setState(() => _difficulty = diff);
+                                  if (_haptics) HapticsManager.selection();
+                                },
                         ),
                       ),
                       if (diff != GameDifficulty.values.last)
@@ -262,8 +300,15 @@ class _SettingsDialogCardState extends State<_SettingsDialogCard> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  _difficulty.description,
-                  style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                  widget.lockDifficulty
+                      ? 'No se puede cambiar la dificultad mientras haya una partida en curso.'
+                      : _difficulty.description,
+                  style: TextStyle(
+                    color: widget.lockDifficulty
+                        ? Colors.amberAccent.withAlpha(220)
+                        : Colors.white54,
+                    fontSize: 10.5,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 6),
@@ -424,39 +469,62 @@ class _ControlModeCard extends StatelessWidget {
 class _DifficultyChip extends StatelessWidget {
   final GameDifficulty difficulty;
   final bool selected;
-  final VoidCallback onTap;
+  final bool locked;
+  final VoidCallback? onTap;
 
   const _DifficultyChip({
     required this.difficulty,
     required this.selected,
+    this.locked = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(11),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? Colors.yellow.withAlpha(38)
-              : const Color(0xFF132245),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: selected ? Colors.yellow : Colors.white24,
-            width: selected ? 1.6 : 1,
+    return Opacity(
+      opacity: locked && !selected ? 0.42 : 1.0,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.yellow.withAlpha(38)
+                : const Color(0xFF132245),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: selected ? Colors.yellow : Colors.white24,
+              width: selected ? 1.6 : 1,
+            ),
           ),
-        ),
-        child: Text(
-          difficulty.label,
-          style: TextStyle(
-            color: selected ? Colors.yellow : Colors.white70,
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (locked && selected) ...[
+                const Icon(
+                  Icons.lock_rounded,
+                  color: Colors.yellow,
+                  size: 13,
+                ),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  difficulty.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? Colors.yellow : Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

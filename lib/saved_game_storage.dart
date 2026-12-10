@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_settings.dart';
 import 'constants.dart';
 import 'game_map.dart';
 import 'ghost.dart';
@@ -177,6 +178,7 @@ class GhostProjectileSnapshot {
 /// Estado completo de una partida pausada al salir con el botón de Menú.
 class SavedGameState {
   final int level;
+  final GameDifficulty difficulty;
   final double pacmanX;
   final double pacmanY;
   final String direction;
@@ -210,6 +212,7 @@ class SavedGameState {
 
   const SavedGameState({
     required this.level,
+    this.difficulty = GameDifficulty.classic,
     required this.pacmanX,
     required this.pacmanY,
     required this.direction,
@@ -244,6 +247,7 @@ class SavedGameState {
 
   Map<String, dynamic> toJson() => {
     'level': level,
+    'difficulty': difficulty.index,
     'pacmanX': pacmanX,
     'pacmanY': pacmanY,
     'direction': direction,
@@ -313,8 +317,16 @@ class SavedGameState {
       }
     }
 
+    final diffIdx = (json['difficulty'] as num?)?.toInt();
+    final difficulty = (diffIdx != null &&
+            diffIdx >= 0 &&
+            diffIdx < GameDifficulty.values.length)
+        ? GameDifficulty.values[diffIdx]
+        : GameDifficulty.classic;
+
     return SavedGameState(
       level: level,
+      difficulty: difficulty,
       pacmanX: (json['pacmanX'] as num?)?.toDouble() ?? GameMap.pacmanStart[0],
       pacmanY: (json['pacmanY'] as num?)?.toDouble() ?? GameMap.pacmanStart[1],
       direction: json['direction'] as String? ?? 'right',

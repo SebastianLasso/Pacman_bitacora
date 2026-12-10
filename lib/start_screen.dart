@@ -43,7 +43,10 @@ class _StartScreenState extends State<StartScreen>
   }
 
   Future<void> _openSettings() async {
-    await showSettingsDialog(context);
+    await showSettingsDialog(
+      context,
+      lockDifficulty: SavedGameStorage.hasSavedGame,
+    );
     if (mounted) setState(() {});
   }
 

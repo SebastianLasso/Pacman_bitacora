@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'haptics_manager.dart';
+import 'saved_game_storage.dart';
 import 'start_screen.dart';
 
 /// Tutorial animado interactivo que recibe al usuario antes del menú principal.
@@ -69,9 +70,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _finishTutorial() {
     HapticsManager.medium();
+    final lockDifficulty = SavedGameStorage.hasSavedGame;
     unawaited(
       AppSettings.save(
-        newDifficulty: _difficulty,
+        newDifficulty: lockDifficulty ? null : _difficulty,
         newControlMode: _controlMode,
         newLargeText: _largeText,
         newHighContrast: _highContrast,
@@ -120,8 +122,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     bool? highContrast,
     bool? haptics,
   }) {
+    final lockDifficulty = SavedGameStorage.hasSavedGame;
     setState(() {
-      if (difficulty != null) _difficulty = difficulty;
+      if (difficulty != null && !lockDifficulty) _difficulty = difficulty;
       if (controlMode != null) _controlMode = controlMode;
       if (largeText != null) _largeText = largeText;
       if (highContrast != null) _highContrast = highContrast;
@@ -129,7 +132,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     });
     unawaited(
       AppSettings.save(
-        newDifficulty: _difficulty,
+        newDifficulty: lockDifficulty ? null : _difficulty,
         newControlMode: _controlMode,
         newLargeText: _largeText,
         newHighContrast: _highContrast,
@@ -1024,65 +1027,116 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 const SizedBox(height: 9),
 
                 // Ritmo del juego
-                Text(
-                  'Ritmo del juego',
-                  style: TextStyle(
-                    color: highContrast ? Colors.white : Colors.white70,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    for (final diff in GameDifficulty.values) ...[
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => _applyQuickSetting(difficulty: diff),
-                          borderRadius: BorderRadius.circular(11),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: _difficulty == diff
-                                  ? Colors.yellow.withAlpha(42)
-                                  : (highContrast
-                                        ? const Color(0xFF101828)
-                                        : const Color(0xFF132245)),
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(
-                                color: _difficulty == diff
-                                    ? Colors.yellow
-                                    : (highContrast
-                                          ? Colors.white54
-                                          : Colors.white24),
-                                width: _difficulty == diff ? 1.8 : 1,
-                              ),
-                            ),
-                            child: Text(
-                              diff.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                Builder(
+                  builder: (context) {
+                    final lockDifficulty = SavedGameStorage.hasSavedGame;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Ritmo del juego',
                               style: TextStyle(
-                                color: _difficulty == diff
-                                    ? Colors.yellow
-                                    : (highContrast
-                                          ? Colors.white
-                                          : Colors.white70),
-                                fontSize: 12,
-                                fontWeight: _difficulty == diff
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
+                                color: highContrast
+                                    ? Colors.white
+                                    : Colors.white70,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
+                            if (lockDifficulty) ...[
+                              const SizedBox(width: 6),
+                              const Icon(
+                                Icons.lock_rounded,
+                                color: Colors.amberAccent,
+                                size: 13,
+                              ),
+                              const SizedBox(width: 3),
+                              const Flexible(
+                                child: Text(
+                                  'Bloqueado en partida',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.amberAccent,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ),
-                      if (diff != GameDifficulty.values.last)
-                        const SizedBox(width: 6),
-                    ],
-                  ],
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            for (final diff in GameDifficulty.values) ...[
+                              Expanded(
+                                child: Opacity(
+                                  opacity: lockDifficulty && _difficulty != diff
+                                      ? 0.42
+                                      : 1.0,
+                                  child: InkWell(
+                                    onTap: lockDifficulty
+                                        ? null
+                                        : () => _applyQuickSetting(
+                                            difficulty: diff,
+                                          ),
+                                    borderRadius: BorderRadius.circular(11),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 180,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 7,
+                                        horizontal: 4,
+                                      ),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: _difficulty == diff
+                                            ? Colors.yellow.withAlpha(42)
+                                            : (highContrast
+                                                  ? const Color(0xFF101828)
+                                                  : const Color(0xFF132245)),
+                                        borderRadius: BorderRadius.circular(11),
+                                        border: Border.all(
+                                          color: _difficulty == diff
+                                              ? Colors.yellow
+                                              : (highContrast
+                                                    ? Colors.white54
+                                                    : Colors.white24),
+                                          width: _difficulty == diff ? 1.8 : 1,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        diff.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: _difficulty == diff
+                                              ? Colors.yellow
+                                              : (highContrast
+                                                    ? Colors.white
+                                                    : Colors.white70),
+                                          fontSize: 12,
+                                          fontWeight: _difficulty == diff
+                                              ? FontWeight.w800
+                                              : FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (diff != GameDifficulty.values.last)
+                                const SizedBox(width: 6),
+                            ],
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
 

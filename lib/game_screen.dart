@@ -42,6 +42,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int level = 1;
+  GameDifficulty _sessionDifficulty = AppSettings.difficulty;
 
   double pacmanX = GameMap.pacmanStart[0];
   double pacmanY = GameMap.pacmanStart[1];
@@ -69,11 +70,11 @@ class _GameScreenState extends State<GameScreen>
       !dying;
 
   double get _pacmanSpeed =>
-      Levels.pacmanSpeedForLevel(level, difficulty: AppSettings.difficulty);
+      Levels.pacmanSpeedForLevel(level, difficulty: _sessionDifficulty);
 
   int get _frightenedDurationMs =>
       (Levels.frightenedDurationForLevel(level) +
-              AppSettings.difficulty.frightenedBonusMs)
+              _sessionDifficulty.frightenedBonusMs)
           .clamp(2200, 9000);
 
   int get _eatenGhostCount => ghosts.where((g) => g.eatenThisLevel).length;
@@ -139,6 +140,7 @@ class _GameScreenState extends State<GameScreen>
     if (widget.savedState != null) {
       _restoreFromSavedState(widget.savedState!);
     } else {
+      _sessionDifficulty = AppSettings.difficulty;
       quizStreak = widget.initialQuizStreak;
       GameMap.loadLevel(level, _rand);
       ghosts = _createGhosts();
@@ -154,6 +156,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _restoreFromSavedState(SavedGameState saved) {
     level = saved.level;
+    _sessionDifficulty = saved.difficulty;
     GameMap.restoreSnapshot(saved.mapSnapshot);
     pacmanX = saved.pacmanX;
     pacmanY = saved.pacmanY;
@@ -186,7 +189,7 @@ class _GameScreenState extends State<GameScreen>
     _fruitOnEmptyCell = saved.fruitOnEmptyCell;
     pacmanTeleportCooldownMs = saved.pacmanTeleportCooldownMs;
 
-    final difficulty = AppSettings.difficulty;
+    final difficulty = _sessionDifficulty;
     final normalSpeed = Levels.ghostSpeedForLevel(
       level,
       difficulty: difficulty,
@@ -221,6 +224,7 @@ class _GameScreenState extends State<GameScreen>
   SavedGameState _captureSavedState() {
     return SavedGameState(
       level: level,
+      difficulty: _sessionDifficulty,
       pacmanX: pacmanX,
       pacmanY: pacmanY,
       direction: direction,
@@ -334,7 +338,7 @@ class _GameScreenState extends State<GameScreen>
   List<Ghost> _createGhosts() {
     final spawns = Levels.ghostStartsForLevel(level);
     final count = Levels.ghostCountForLevel(level);
-    final difficulty = AppSettings.difficulty;
+    final difficulty = _sessionDifficulty;
     final normalSpeed = Levels.ghostSpeedForLevel(
       level,
       difficulty: difficulty,
@@ -391,6 +395,7 @@ class _GameScreenState extends State<GameScreen>
     unawaited(SavedGameStorage.clear());
     setState(() {
       _awaitingLandscapeStart = false;
+      _sessionDifficulty = AppSettings.difficulty;
       level = 1;
       GameMap.loadLevel(level, _rand);
       pacmanX = GameMap.pacmanStart[0];
@@ -1274,7 +1279,7 @@ class _GameScreenState extends State<GameScreen>
 
     final projectileSpeed = Levels.ghostProjectileSpeedForLevel(
       level,
-      difficulty: AppSettings.difficulty,
+      difficulty: _sessionDifficulty,
     );
     ghostProjectiles.add(
       GhostProjectile(
@@ -1416,27 +1421,14 @@ class _GameScreenState extends State<GameScreen>
     _focusNode.requestFocus(); // para que las flechas sigan funcionando
   }
 
-  /// Permite ajustar ritmo, controles, nombre y accesibilidad desde la pausa
-  /// aplicando los cambios en caliente sobre la partida actual.
+  /// Permite ajustar controles, nombre y accesibilidad desde la pausa
+  /// manteniendo bloqueada la dificultad para evitar trampa en partida.
   Future<void> _openInGameSettings() async {
     final wasSwipe = AppSettings.controlMode == ControlMode.swipe;
-    await showSettingsDialog(context);
+    await showSettingsDialog(context, lockDifficulty: true);
     if (!mounted) return;
     final isNowSwipe = AppSettings.controlMode == ControlMode.swipe;
-    final difficulty = AppSettings.difficulty;
-    final normalSpeed = Levels.ghostSpeedForLevel(
-      level,
-      difficulty: difficulty,
-    );
-    final frightSpeed = Levels.frightenedSpeedForLevel(
-      level,
-      difficulty: difficulty,
-    );
     setState(() {
-      for (final g in ghosts) {
-        g.normalSpeed = normalSpeed;
-        g.frightenedSpeed = frightSpeed;
-      }
       if (!wasSwipe && isNowSwipe) {
         _awaitingLandscapeStart = true;
         userPaused = false;

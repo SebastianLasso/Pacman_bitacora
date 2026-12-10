@@ -943,14 +943,41 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Ajustes y Accesibilidad'), findsOneWidget);
+      // La dificultad debe estar bloqueada una vez iniciada la partida.
+      expect(find.text('Bloqueado en partida'), findsOneWidget);
 
+      await tester.tap(find.text('Desafío'));
+      await tester.pump();
+      // Pero otros ajustes como Alto contraste sí pueden cambiarse.
+      await tester.ensureVisible(find.text('Alto contraste'));
+      await tester.tap(find.byType(Switch).at(1));
+      await tester.pump();
+      await tester.tap(find.text('Guardar ajustes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(AppSettings.difficulty, GameDifficulty.relaxed);
+      expect(AppSettings.highContrast, isFalse);
+      expect(tester.takeException(), isNull);
+
+      // Si vuelve al Menú con partida en pausa (CONTINUAR), la dificultad sigue
+      // bloqueada en Ajustes del menú para evitar trampa.
+      await tester.tap(find.text('Menú'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(find.text('CONTINUAR'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Ajustes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Bloqueado en partida'), findsOneWidget);
       await tester.tap(find.text('Desafío'));
       await tester.pump();
       await tester.tap(find.text('Guardar ajustes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(AppSettings.difficulty, GameDifficulty.challenge);
+      expect(AppSettings.difficulty, GameDifficulty.relaxed);
       expect(tester.takeException(), isNull);
 
       tester.view.resetPhysicalSize();

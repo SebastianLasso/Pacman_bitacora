@@ -253,6 +253,7 @@ void main() {
 
     final state = SavedGameState(
       level: 3,
+      difficulty: GameDifficulty.challenge,
       pacmanX: 2.5,
       pacmanY: 1.0,
       direction: 'right',
@@ -295,6 +296,7 @@ void main() {
     final loaded = SavedGameState.fromJson(state.toJson());
     expect(loaded, isNotNull);
     expect(loaded!.level, 3);
+    expect(loaded.difficulty, GameDifficulty.challenge);
     expect(loaded.score, 480);
     expect(loaded.lives, 2);
     expect(loaded.pacmanX, 2.5);
